@@ -143,7 +143,7 @@ struct SettingsView: View {
         } header: {
             header("4. Updates", "arrow.down.app")
         } footer: {
-            Text("Version \(Updates().installed). Tap once and allow it in SideStore. After that, new versions install by themselves while SideStore is running and LocalDevVPN is on. Tap again to see how it's going, or to turn it off.")
+            Text("Version \(Updates().installed). Tap once and allow it in SideStore. After that, new versions install by themselves while SideStore is running and its VPN (SideStore in WireGuard) is on. Tap again to see how it's going, or to turn it off.")
         }
     }
 
