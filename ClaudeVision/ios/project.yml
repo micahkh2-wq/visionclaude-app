@@ -1,0 +1,126 @@
+name: ClaudeVision
+options:
+  bundleIdPrefix: com.claudevision
+  deploymentTarget:
+    iOS: "17.2"
+    watchOS: "10.0"
+  xcodeVersion: "26.0"
+
+settings:
+  base:
+    # The iPhone app's bundle ID. The watch app's has to start with it, so builds override this one setting.
+    APP_ID: com.claudevision.app
+
+packages:
+  MetaWearablesDAT:
+    url: https://github.com/meta/meta-wearables-dat-ios
+    exactVersion: 1.2.0
+  # Speaks on the phone. From version 2 on it can no longer pronounce words that aren't in its word list.
+  SherpaOnnx:
+    url: https://github.com/k2-fsa/sherpa-onnx
+    exactVersion: 1.13.8
+
+targets:
+  ClaudeVision:
+    type: application
+    platform: iOS
+    sources:
+      - ClaudeVision
+      # The voice engine's model, fetched by get-voice.sh
+      - path: Kokoro
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: SherpaOnnx
+        product: sherpa-onnx
+      - package: MetaWearablesDAT
+        product: MWDATCore
+      - package: MetaWearablesDAT
+        product: MWDATCamera
+      - target: VisionClaudeWatch
+    settings:
+      base:
+        INFOPLIST_FILE: ClaudeVision/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID)
+        MARKETING_VERSION: "2.0.0"
+        CURRENT_PROJECT_VERSION: "2"
+        DEVELOPMENT_TEAM: ""
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # The Meta toolkit needs the keychain. On a real iPhone, signing provides it. The simulator has to be told.
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": ClaudeVision/Simulator.entitlements
+
+  VisionClaudeWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - VisionClaudeWatch
+      - ClaudeVision/Services/Cloud.swift
+      - ClaudeVision/Services/KeyStore.swift
+    settings:
+      base:
+        INFOPLIST_FILE: VisionClaudeWatch/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_ID).watchkitapp
+        # Must match the iPhone app's.
+        MARKETING_VERSION: "2.0.0"
+        CURRENT_PROJECT_VERSION: "2"
+        DEVELOPMENT_TEAM: ""
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  VisionClaudeWatchTests:
+    type: bundle.unit-test
+    platform: watchOS
+    sources:
+      - VisionClaudeWatchTests
+    dependencies:
+      - target: VisionClaudeWatch
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.claudevision.app.watchtests
+        SWIFT_VERSION: "5.9"
+
+  ClaudeVisionTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - ClaudeVisionTests
+    dependencies:
+      - target: ClaudeVision
+      - package: MetaWearablesDAT
+        product: MWDATMockDevice
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.claudevision.app.tests
+        SWIFT_VERSION: "5.9"
+
+schemes:
+  ClaudeVision:
+    build:
+      targets:
+        ClaudeVision: all
+        ClaudeVisionTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - ClaudeVisionTests
+  VisionClaudeWatch:
+    build:
+      targets:
+        VisionClaudeWatch: all
+        VisionClaudeWatchTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - VisionClaudeWatchTests

@@ -1,0 +1,41 @@
+import SwiftUI
+
+struct VisionMode: Identifiable, Codable, Equatable {
+    let id: String
+    let name: String
+    let icon: String          // SF Symbol name
+    let color: String         // hex color (e.g. "#FF6600")
+    let systemPrompt: String
+    let quickActions: [String] // suggested voice commands
+    let isBuiltIn: Bool
+
+    var swiftColor: Color {
+        let hex = color.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        guard hex.count == 6,
+              let value = UInt64(hex, radix: 16) else {
+            return .orange
+        }
+        let r = Double((value >> 16) & 0xFF) / 255.0
+        let g = Double((value >> 8) & 0xFF) / 255.0
+        let b = Double(value & 0xFF) / 255.0
+        return Color(red: r, green: g, blue: b)
+    }
+
+    static func == (lhs: VisionMode, rhs: VisionMode) -> Bool {
+        lhs.id == rhs.id
+    }
+
+    // MARK: - Built-in Modes
+
+    static let general = VisionMode(
+        id: "general",
+        name: "General",
+        icon: "waveform",
+        color: "#E87B35",
+        systemPrompt: "Everyday help",
+        quickActions: ["What's on my calendar today?", "What's due tomorrow?", "Take a picture"],
+        isBuiltIn: true
+    )
+
+    static let builtInModes: [VisionMode] = [general]
+}

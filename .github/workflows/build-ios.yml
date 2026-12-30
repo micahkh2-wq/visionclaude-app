@@ -1,0 +1,193 @@
+name: Build iPhone app
+
+# Tests the iPhone and watch app on GitHub's Macs, then builds it and hands it to the owner's phone.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/app]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: ClaudeVision/ios
+
+jobs:
+  build:
+    needs: [test, watch]
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
+      CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fill in the owner's cloud
+        run: |
+          test -n "$CLOUD_HOST" && test -n "$BUNDLE_ID"
+          sed -i '' "s/your-project.supabase.co/$CLOUD_HOST/" ClaudeVision/Services/Cloud.swift
+          echo "BUILD=$(cat ../../build-number)" >> "$GITHUB_ENV"
+
+      - name: Generate Xcode project
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+          command -v xcodegen >/dev/null || brew install --quiet xcodegen
+          mkdir -p ClaudeVisionTests/Downloaded
+          bash get-voice.sh
+          xcodegen generate
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ClaudeVision.xcodeproj \
+            -scheme ClaudeVision \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            APP_ID="$BUNDLE_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            build 2>&1 | tee build.log | grep -E "error:|\.swift:.*warning:|BUILD (SUCCEEDED|FAILED)"
+
+      - name: Show the end of the build log
+        if: failure()
+        run: tail -80 build.log || true
+
+      - name: Package the app
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/ClaudeVision.app Payload/
+          ls Payload/ClaudeVision.app Payload/ClaudeVision.app/Frameworks
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" Payload/ClaudeVision.app/Info.plist
+          for key in CFBundleIdentifier WKCompanionAppBundleIdentifier; do
+            /usr/libexec/PlistBuddy -c "Print :$key" Payload/ClaudeVision.app/Watch/VisionClaudeWatch.app/Info.plist
+          done
+          zip -qry VisionClaude.ipa Payload
+          # The same without the voice engine's big files, which stay on the phone.
+          rm Payload/ClaudeVision.app/Kokoro/{model.int8.onnx,voices.bin}
+          zip -qry Update.ipa Payload
+          ls -l ./*.ipa
+
+      # Straight to the owner's private storage. Files kept with a run of a public repository can be downloaded by anyone.
+      - name: Offer it to the phone
+        run: |
+          TOKEN=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=glasses-builds" | jq -r .value)
+          echo "::add-mask::$TOKEN"
+          LINK=$(curl -fsS -H "x-build-token: $TOKEN" -d "{\"build\":$BUILD}" "https://$CLOUD_HOST/functions/v1/glasses" | jq -r .url)
+          echo "::add-mask::$LINK"
+          curl -fsS -X PUT -H "content-type: application/octet-stream" --data-binary @Update.ipa "$LINK" >/dev/null
+          echo "Build $BUILD is ready for the phone."
+
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # The simulated camera needs an HEVC clip (Meta's sample app has one), and the voice test a real voice file.
+      - name: Generate Xcode project
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          command -v xcodegen >/dev/null || brew install --quiet xcodegen
+          mkdir -p ClaudeVisionTests/Downloaded
+          bash get-voice.sh
+          curl -fsSL -o ClaudeVisionTests/Downloaded/plant.mp4 \
+            https://raw.githubusercontent.com/meta/meta-wearables-dat-ios/0b53e63aa8f2d45127d1887e8a425dd5236e3bf5/samples/CameraAccess/CameraAccess/TestResources/plant.mp4
+          curl -fsSL --retry 3 -o ClaudeVisionTests/Downloaded/af_heart.pt \
+            https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_heart.pt
+          xcodegen generate
+
+      - name: Test
+        run: |
+          set -o pipefail
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
+          xcodebuild \
+            -project ClaudeVision.xcodeproj \
+            -scheme ClaudeVision \
+            -destination "id=$DEVICE" \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- \
+            test 2>&1 | tee test.log | grep -E "error:|Test Case.*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)"
+
+      - name: Show the end of the test log
+        if: failure()
+        run: tail -120 test.log || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Screens
+          path: /tmp/visionclaude-screens
+          if-no-files-found: warn
+          retention-days: 7
+
+  watch:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode project
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          command -v xcodegen >/dev/null || brew install --quiet xcodegen
+          mkdir -p ClaudeVisionTests/Downloaded Kokoro # the watch app needs neither, but the project lists them
+          xcodegen generate
+
+      - name: Test
+        run: |
+          set -o pipefail
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'watchOS' in k for x in d[k] if x['name'].startswith('Apple Watch')][-1])")
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          # A watch that is still starting up says it doesn't know the app. So start it now, and test once it is ready.
+          xcrun simctl boot "$DEVICE"
+          watch() {
+            xcodebuild -project ClaudeVision.xcodeproj -scheme VisionClaudeWatch -destination "id=$DEVICE" -derivedDataPath build CODE_SIGN_IDENTITY=- "$1" 2>&1 \
+              | tee test.log | grep -E "error:|\.swift:.*warning:|Test Case.*(passed|failed)|Executed|(BUILD|TEST).*(SUCCEEDED|FAILED)"
+          }
+          watch build-for-testing
+          xcrun simctl bootstatus "$DEVICE"
+          xcrun simctl install "$DEVICE" build/Build/Products/Debug-watchsimulator/VisionClaudeWatch.app
+          for n in $(seq 30); do xcrun simctl listapps "$DEVICE" | grep -q com.claudevision.app.watchkitapp && break; sleep 2; done
+          watch test-without-building
+
+      - name: Show the end of the test log
+        if: failure()
+        run: tail -120 test.log || true
+
+      # Opens every screen with sample data and takes a picture of it.
+      - name: Draw the screens
+        run: |
+          mkdir -p /tmp/watch-screens
+          xcrun simctl boot "$DEVICE" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE"
+          xcrun simctl install "$DEVICE" build/Build/Products/Debug-watchsimulator/VisionClaudeWatch.app
+          for screen in now ask camera day todos own drawing controls screens event-new event-edit todo-new todo-edit; do
+            SIMCTL_CHILD_SAMPLE_SCREEN=$screen xcrun simctl launch --terminate-running-process "$DEVICE" com.claudevision.app.watchkitapp
+            sleep 5
+            xcrun simctl io "$DEVICE" screenshot "/tmp/watch-screens/$screen.png"
+            # A second look, to see that things move.
+            case $screen in drawing|now) sleep 1; xcrun simctl io "$DEVICE" screenshot "/tmp/watch-screens/$screen-2.png";; esac
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Watch screens
+          path: /tmp/watch-screens
+          if-no-files-found: warn
+          retention-days: 7
