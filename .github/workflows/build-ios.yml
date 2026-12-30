@@ -1,6 +1,7 @@
 name: Build iPhone app
 
-# Tests the iPhone and watch app on GitHub's Macs, then builds it and hands it to the owner's phone.
+# Tests the iPhone and watch app on GitHub's Macs, builds it and hands it to the owner's phone.
+# On Macs with an Intel chip: they are free too, and there is hardly ever a line for them.
 
 on:
   workflow_dispatch:
@@ -20,11 +21,11 @@ defaults:
 
 jobs:
   build:
-    needs: [test, watch]
-    runs-on: macos-26
-    timeout-minutes: 30
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     permissions:
       contents: read
+      actions: read
       id-token: write
     env:
       BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
@@ -38,11 +39,13 @@ jobs:
           sed -i '' "s/your-project.supabase.co/$CLOUD_HOST/" ClaudeVision/Services/Cloud.swift
           echo "BUILD=$(cat ../../build-number)" >> "$GITHUB_ENV"
 
+      - name: Get XcodeGen
+        run: bash get-xcodegen.sh
+
       - name: Generate Xcode project
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           xcodebuild -version
-          command -v xcodegen >/dev/null || brew install --quiet xcodegen
           mkdir -p ClaudeVisionTests/Downloaded
           bash get-voice.sh
           xcodegen generate
@@ -65,7 +68,9 @@ jobs:
 
       - name: Show the end of the build log
         if: failure()
-        run: tail -80 build.log || true
+        run: |
+          tail -80 build.log || true
+          grep -E "error:" build.log | sort -u | head -9 | sed "s/^/::error::/" || true # these can be read without signing in
 
       - name: Package the app
         run: |
@@ -82,6 +87,17 @@ jobs:
           zip -qry Update.ipa Payload
           ls -l ./*.ipa
 
+      # The tests run at the same time, so that this doesn't have to wait for a Mac twice.
+      - name: Wait for the tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for job in test watch; do
+            until result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq ".jobs[] | select(.name == \"$job\").conclusion // empty") && [ -n "$result" ]; do sleep 10; done
+            echo "$job: $result"
+            [ "$result" = success ] || { echo "::error::Not offered to the phone, because the $job job did not pass."; exit 1; }
+          done
+
       # Straight to the owner's private storage. Files kept with a run of a public repository can be downloaded by anyone.
       - name: Offer it to the phone
         run: |
@@ -93,16 +109,18 @@ jobs:
           echo "Build $BUILD is ready for the phone."
 
   test:
-    runs-on: macos-26
-    timeout-minutes: 30
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      - name: Get XcodeGen
+        run: bash get-xcodegen.sh
 
       # The simulated camera needs an HEVC clip (Meta's sample app has one), and the voice test a real voice file.
       - name: Generate Xcode project
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
-          command -v xcodegen >/dev/null || brew install --quiet xcodegen
           mkdir -p ClaudeVisionTests/Downloaded
           bash get-voice.sh
           curl -fsSL -o ClaudeVisionTests/Downloaded/plant.mp4 \
@@ -125,7 +143,9 @@ jobs:
 
       - name: Show the end of the test log
         if: failure()
-        run: tail -120 test.log || true
+        run: |
+          tail -120 test.log || true
+          grep -E "error:" test.log | sort -u | head -9 | sed "s/^/::error::/" || true # these can be read without signing in
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -136,15 +156,17 @@ jobs:
           retention-days: 7
 
   watch:
-    runs-on: macos-26
-    timeout-minutes: 30
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      - name: Get XcodeGen
+        run: bash get-xcodegen.sh
 
       - name: Generate Xcode project
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
-          command -v xcodegen >/dev/null || brew install --quiet xcodegen
           mkdir -p ClaudeVisionTests/Downloaded Kokoro # the watch app needs neither, but the project lists them
           xcodegen generate
 
@@ -167,7 +189,9 @@ jobs:
 
       - name: Show the end of the test log
         if: failure()
-        run: tail -120 test.log || true
+        run: |
+          tail -120 test.log || true
+          grep -E "error:" test.log | sort -u | head -9 | sed "s/^/::error::/" || true # these can be read without signing in
 
       # Opens every screen with sample data and takes a picture of it.
       - name: Draw the screens
