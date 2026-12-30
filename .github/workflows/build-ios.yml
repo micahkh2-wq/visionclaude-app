@@ -92,7 +92,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for job in test watch; do
+          for job in test-app test-voice watch; do
             until result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq ".jobs[] | select(.name == \"$job\").conclusion // empty") && [ -n "$result" ]; do sleep 10; done
             echo "$job: $result"
             [ "$result" = success ] || { echo "::error::Not offered to the phone, because the $job job did not pass."; exit 1; }
@@ -108,14 +108,43 @@ jobs:
           curl -fsS -X PUT -H "content-type: application/octet-stream" --data-binary @Update.ipa "$LINK" >/dev/null
           echo "Build $BUILD is ready for the phone."
 
+  # The voice tests make real speech, which takes minutes. So they run on a Mac of their own.
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: app
+            only: -skip-testing:ClaudeVisionTests/VoiceTests
+          - part: voice
+            only: -only-testing:ClaudeVisionTests/VoiceTests
+    name: test-${{ matrix.part }}
     runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
+      # What the compiler made last time. It only holds this public code: the job that knows the owner's cloud keeps nothing.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ClaudeVision/ios/build/CompilationCache.noindex
+            ClaudeVision/ios/build/SourcePackages
+          key: test-${{ matrix.part }}-${{ github.run_id }}
+          restore-keys: |
+            test-${{ matrix.part }}-
+            test-
+
       - name: Get XcodeGen
         run: bash get-xcodegen.sh
+
+      # It takes minutes to start, so it does that while the app is being built.
+      - name: Start the simulated iPhone
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE"
 
       # The simulated camera needs an HEVC clip (Meta's sample app has one), and the voice test a real voice file.
       - name: Generate Xcode project
@@ -129,17 +158,34 @@ jobs:
             https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_heart.pt
           xcodegen generate
 
-      - name: Test
+      - name: Build
         run: |
           set -o pipefail
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
           xcodebuild \
             -project ClaudeVision.xcodeproj \
             -scheme ClaudeVision \
             -destination "id=$DEVICE" \
             -derivedDataPath build \
             CODE_SIGN_IDENTITY=- \
-            test 2>&1 | tee test.log | grep -E "error:|Test Case.*(passed|failed)|Executed|TEST (SUCCEEDED|FAILED)"
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            build-for-testing 2>&1 | tee test.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
+
+      - name: Wait for the simulated iPhone
+        run: xcrun simctl bootstatus "$DEVICE"
+
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ClaudeVision.xcodeproj \
+            -scheme ClaudeVision \
+            -destination "id=$DEVICE" \
+            -derivedDataPath build \
+            -parallel-testing-enabled NO \
+            -collect-test-diagnostics never \
+            ${{ matrix.only }} \
+            test-without-building 2>&1 | tee test.log | grep -E "error:|Test Case.*(passed|failed)|Executed|TEST.*(SUCCEEDED|FAILED)"
 
       - name: Show the end of the test log
         if: failure()
@@ -150,7 +196,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Screens
+          name: Screens-${{ matrix.part }}
           path: /tmp/visionclaude-screens
           if-no-files-found: warn
           retention-days: 7
@@ -160,6 +206,21 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ClaudeVision/ios/build/CompilationCache.noindex
+            ClaudeVision/ios/build/SourcePackages
+          key: watch-${{ github.run_id }}
+          restore-keys: watch-
+
+      - name: Start the simulated watch
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'watchOS' in k for x in d[k] if x['name'].startswith('Apple Watch')][-1])")
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE"
 
       - name: Get XcodeGen
         run: bash get-xcodegen.sh
@@ -173,12 +234,9 @@ jobs:
       - name: Test
         run: |
           set -o pipefail
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'watchOS' in k for x in d[k] if x['name'].startswith('Apple Watch')][-1])")
-          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
-          # A watch that is still starting up says it doesn't know the app. So start it now, and test once it is ready.
-          xcrun simctl boot "$DEVICE"
+          # A watch that is still starting up says it doesn't know the app. So test once it is ready.
           watch() {
-            xcodebuild -project ClaudeVision.xcodeproj -scheme VisionClaudeWatch -destination "id=$DEVICE" -derivedDataPath build CODE_SIGN_IDENTITY=- "$1" 2>&1 \
+            xcodebuild -project ClaudeVision.xcodeproj -scheme VisionClaudeWatch -destination "id=$DEVICE" -derivedDataPath build -collect-test-diagnostics never CODE_SIGN_IDENTITY=- COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES "$1" 2>&1 \
               | tee test.log | grep -E "error:|\.swift:.*warning:|Test Case.*(passed|failed)|Executed|(BUILD|TEST).*(SUCCEEDED|FAILED)"
           }
           watch build-for-testing

@@ -59,7 +59,8 @@ final class VoiceTests: XCTestCase {
         let finished = expectation(description: "finished")
         speech.onSpeechFinished = { finished.fulfill() }
         speech.speak("First sentence, which is long enough to stand alone. Second sentence, also long enough to stand alone.")
-        await fulfillment(of: [finished], timeout: 90)
+        // Only there to notice when it hangs. A Mac with an Intel chip needs about 5 s for each second of speech.
+        await fulfillment(of: [finished], timeout: 300)
         XCTAssertFalse(speech.isSpeaking)
         speech.speak("This one is stopped.")
         speech.stopSpeaking()

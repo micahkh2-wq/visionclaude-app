@@ -39,6 +39,8 @@ final class Cloud {
         self.load = load
     }
 
+    func address(_ function: String) -> URL { base.appendingPathComponent(function) }
+
     var isPaired: Bool { keys.key != nil }
     func unpair() { keys.key = nil }
 
@@ -84,7 +86,7 @@ final class Cloud {
     }
 
     func post(_ function: String, _ body: [String: Any], paired: Bool = true, timeout: TimeInterval = 30) async throws -> [String: Any] {
-        var request = URLRequest(url: base.appendingPathComponent(function), timeoutInterval: timeout)
+        var request = URLRequest(url: address(function), timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if paired {

@@ -50,6 +50,7 @@ class SessionViewModel: ObservableObject {
     private var newsWatch: Task<Void, Never>?
     private var onCall = false
     private var updateStarted = Date.distantPast
+    private var replacedAt = Date.distantPast
     private let network = NWPathMonitor()
     private var cancellables = Set<AnyCancellable>()
     private var speechAllowed = false
@@ -134,6 +135,7 @@ class SessionViewModel: ObservableObject {
         speechManager.warmUp()
         glasses.start()
         WatchLink.shared.model = self
+        UpdateSignals.shared.start { [weak self] in self?.heardFromSideStore($0) }
         network.pathUpdateHandler = { [weak self] path in
             guard path.status == .satisfied else { return }
             Task { @MainActor in await self?.sendPictures() }
@@ -193,7 +195,33 @@ class SessionViewModel: ObservableObject {
 
     /// iOS waits to replace an app for as long as that app is in use, and a microphone that is on counts as use. So while
     /// an update is being installed, the app listens only when it is on screen.
-    private var isMakingWay: Bool { updateStarted.timeIntervalSinceNow > -600 && !updater.isOnScreen() }
+    private var isMakingWay: Bool { isBeingReplaced || updateStarted.timeIntervalSinceNow > -600 && !updater.isOnScreen() }
+
+    /// SideStore said that it is about to replace the app, so on screen too it doesn't listen any more.
+    private var isBeingReplaced: Bool { replacedAt.timeIntervalSinceNow > -300 }
+
+    /// SideStore installs new versions by itself. Answers what it asks before that: see `UpdateSignals`.
+    func heardFromSideStore(_ word: String) -> String? {
+        switch word {
+        case "ping": return "here"
+        case "prepare":
+            guard ![.listening, .looking, .thinking, .speaking].contains(state), !isProcessing, !onCall, !speechManager.isSpeaking else { return "busy" }
+            replacedAt = Date()
+            speechManager.stop()
+            if isPaired { state = .idle }
+            Task { [weak self] in // in case it is never replaced
+                try? await Task.sleep(for: .seconds(301))
+                self?.resume()
+            }
+            return "ready"
+        case "cancel":
+            guard isBeingReplaced else { return nil }
+            replacedAt = .distantPast
+            resume()
+            return nil
+        default: return nil
+        }
+    }
 
     /// The shortcut has the link to a new version and is about to have it installed.
     func makeWayForUpdate() {

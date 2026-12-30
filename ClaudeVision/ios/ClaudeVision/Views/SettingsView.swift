@@ -18,10 +18,11 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                // -- The three things to set up --
+                // -- The things to set up --
                 docketSection
                 claudeSection
                 glassesSection
+                updatesSection
 
                 // -- Modes --
                 modesSection
@@ -128,6 +129,21 @@ struct SettingsView: View {
             header("3. Glasses camera", "eyeglasses")
         } footer: {
             Text("Needs Developer Mode turned on in the Meta AI app. Talking to Claude works without this step.")
+        }
+    }
+
+    // MARK: - Updates
+
+    private var updatesSection: some View {
+        Section {
+            workButton("Update by itself", disabled: !viewModel.isPaired) {
+                let link = try await SelfUpdate.link()
+                guard await UIApplication.shared.open(link) else { throw CloudError(message: "SideStore isn't on this phone.") }
+            }
+        } header: {
+            header("4. Updates", "arrow.down.app")
+        } footer: {
+            Text("Version \(Updates().installed). Tap once and allow it in SideStore. After that, new versions install by themselves while SideStore is running and LocalDevVPN is on. Tap again to see how it's going, or to turn it off.")
         }
     }
 
