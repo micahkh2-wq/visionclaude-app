@@ -52,7 +52,7 @@ final class TextTests: XCTestCase {
         try await texts.send(to: "Mom", "Late")
         XCTAssertEqual(got, [.init(number: "555 555 5555", message: "Late"), nil])
         XCTAssertTrue(texts.isReady)
-        XCTAssertNil(texts.take())
+        XCTAssertNil(texts!.take()) // without the !, this is Optional.take(), which empties the variable
     }
 
     func testSaysWhatWentWrong() async {
@@ -62,7 +62,7 @@ final class TextTests: XCTestCase {
         XCTAssertTrue(said.contains("didn't start"), said)
         XCTAssertNil(asleep.take(), "too late: he was told it didn't go out")
         var stuck: PhoneTexts!
-        stuck = texts(patience: .milliseconds(200)) { _ = stuck.take() }
+        stuck = texts(patience: .milliseconds(200)) { _ = stuck!.take() }
         said = await say(stuck)
         XCTAssertTrue(said.contains("can't tell"), said)
         XCTAssertFalse(stuck.isReady)
