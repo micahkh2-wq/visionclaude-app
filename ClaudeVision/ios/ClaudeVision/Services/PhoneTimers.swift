@@ -7,6 +7,7 @@ enum PhoneAction: Equatable {
     case setTimer(seconds: TimeInterval, name: String)
     case cancelTimers
     case update(build: Int)
+    case text(to: String, message: String)
 
     /// What this app can do, sent along so that Claude doesn't promise more than an older app can keep.
     static let known = ["timer", "update", "news"]
@@ -20,6 +21,9 @@ enum PhoneAction: Equatable {
         case "update":
             guard let build = json["build"] as? Int else { return nil }
             self = .update(build: build)
+        case "text":
+            guard let to = json["to"] as? String, let message = json["text"] as? String, !to.isEmpty, !message.isEmpty else { return nil }
+            self = .text(to: to, message: message)
         default: return nil
         }
     }
@@ -28,21 +32,23 @@ enum PhoneAction: Equatable {
 struct Answer {
     let reply: String
     var actions: [PhoneAction] = []
-    var sentChange = false // a coding session has started
+    var sentChange = false // a coding session or the laptop is at work, and there will be news
 }
 
 // Here and not in Cloud.swift, because the watch app uses that file too and has no timers.
 extension Cloud {
-    func ask(_ text: String, image: Data?, history: [Turn], style: String) async throws -> Answer {
-        let out = try await answer(text, image: image, history: history, style: style, extra: [
-            "can": PhoneAction.known, "build": Updates().installed,
+    func ask(_ text: String, image: Data?, history: [Turn], style: String, canText: Bool = false, place: String? = nil) async throws -> Answer {
+        var extra: [String: Any] = [
+            "can": PhoneAction.known + (canText ? ["text"] : []), "build": Updates().installed,
             "open": await MainActor.run { UIApplication.shared.applicationState == .active },
-        ])
+        ]
+        if let place { extra["place"] = place }
+        let out = try await answer(text, image: image, history: history, style: style, extra: extra)
         let wanted = out["phone"] as? [[String: Any]] ?? [], actions = wanted.compactMap(PhoneAction.init)
         // Never repeat "the timer is set" over something this app didn't understand.
         guard actions.count == wanted.count else { throw CloudError(message: "This version of the app can't do that. Install the newest one.") }
         let did = out["did"] as? [String] ?? []
-        return Answer(reply: out["reply"] as? String ?? "", actions: actions, sentChange: did.contains("request_change") || did.contains("send_change"))
+        return Answer(reply: out["reply"] as? String ?? "", actions: actions, sentChange: did.contains("request_change") || did.contains("send_change") || did.contains("laptop_job"))
     }
 }
 
@@ -108,7 +114,7 @@ extension Bell {
             switch action {
             case .setTimer(let seconds, let name): try await ring(at: asked.addingTimeInterval(seconds), name: name)
             case .cancelTimers: try cancelAll()
-            case .update: break // not the bell's work: SessionViewModel passes it to UpdateStarter
+            case .update, .text: break // not the bell's work: SessionViewModel passes them on
             }
         }
     }

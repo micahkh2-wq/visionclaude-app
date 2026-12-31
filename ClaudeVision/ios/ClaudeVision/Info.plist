@@ -26,6 +26,12 @@
 	<string>VisionClaude uses speech recognition to transcribe your voice for Claude.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>VisionClaude uses Bluetooth to take pictures with your Meta glasses.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>For questions like “What's the weather?” or “How do I get home?”. VisionClaude looks only when you ask one.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>With Always, questions like “How do I get home?” also work through your glasses while the phone is locked. VisionClaude looks only when you ask one.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>VisionClaude looks up the number of the person you want to text. Your contacts stay on this phone.</string>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>VisionClaude rings when a timer you asked Claude for ends.</string>
 	<key>CFBundleURLTypes</key>
@@ -71,6 +77,7 @@
 		<string>bluetooth-central</string>
 		<string>bluetooth-peripheral</string>
 		<string>external-accessory</string>
+		<string>location</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict/>

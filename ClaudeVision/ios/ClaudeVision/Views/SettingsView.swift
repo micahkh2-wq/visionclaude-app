@@ -23,6 +23,13 @@ struct SettingsView: View {
                 claudeSection
                 glassesSection
                 updatesSection
+                Section {
+                    NavigationLink { TextsView() } label: { statusRow(PhoneTexts.shared.isReady ? "Texts work" : "Texts aren't set up yet", ok: PhoneTexts.shared.isReady) }
+                } header: {
+                    header("5. Texts", "message")
+                } footer: {
+                    Text("Claire sends texts from your own number, in your words or after your yes.")
+                }
 
                 // -- Modes --
                 modesSection

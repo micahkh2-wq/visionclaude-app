@@ -45,6 +45,8 @@ class SessionViewModel: ObservableObject {
     private let cloud: Cloud
     private let outbox: PictureOutbox
     private let bell: Bell
+    private let texts: PhoneTexts
+    private let place: () async -> String?
     private let updater: UpdateStarter
     private let news: ChangeNews
     private var newsWatch: Task<Void, Never>?
@@ -58,10 +60,13 @@ class SessionViewModel: ObservableObject {
     private var lastTurn = Date.distantPast
     private var lastPicture: (jpeg: Data, at: Date)?
 
-    init(cloud: Cloud = .shared, outbox: PictureOutbox = .shared, glasses: Glasses? = nil, speech: SpeechManager? = nil, bell: Bell = PhoneBell(), updater: UpdateStarter? = nil, news: ChangeNews? = nil) {
+    init(cloud: Cloud = .shared, outbox: PictureOutbox = .shared, glasses: Glasses? = nil, speech: SpeechManager? = nil, bell: Bell = PhoneBell(), updater: UpdateStarter? = nil, news: ChangeNews? = nil, texts: PhoneTexts? = nil,
+         place: @escaping () async -> String? = { await Whereabouts.shared.place() }) {
         self.cloud = cloud
         self.outbox = outbox
         self.bell = bell
+        self.texts = texts ?? .shared
+        self.place = place
         self.updater = updater ?? UpdateStarter()
         self.news = news ?? ChangeNews(cloud: cloud)
         self.glasses = glasses ?? .shared
@@ -145,6 +150,7 @@ class SessionViewModel: ObservableObject {
         resume()
         await startWaitingUpdate()
         await bell.prepare()
+        Whereabouts.shared.prepare()
         watchForNews()
     }
 
@@ -417,10 +423,14 @@ class SessionViewModel: ObservableObject {
             // One picture at most goes back to Claude: the newest.
             let newest = image == nil ? history.lastIndex { $0.image != nil } : nil
             for i in history.indices where i != newest { history[i].image = nil }
-            let answer = try await cloud.ask(text, image: image, history: history, style: style)
+            let answer = try await cloud.ask(text, image: image, history: history, style: style, canText: texts.isReady,
+                                             place: Whereabouts.matters(text) ? await place() : nil)
             var reply = answer.reply
             // Claude answered before the phone did its part, so if that fails, say so instead.
-            do { try await bell.perform(answer.actions, asked: asked) } catch {
+            do {
+                try await bell.perform(answer.actions, asked: asked)
+                for case .text(let to, let message) in answer.actions { try await texts.send(to: to, message) }
+            } catch {
                 speechManager.play(.problem)
                 reply = error.localizedDescription
             }

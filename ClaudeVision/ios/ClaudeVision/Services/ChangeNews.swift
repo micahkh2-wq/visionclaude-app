@@ -57,7 +57,7 @@ final class ChangeNews {
 
     static func notify(_ item: Item, sound: Bool) async {
         let content = UNMutableNotificationContent()
-        content.title = "Your change"
+        content.title = "Claire"
         content.body = item.text
         if sound { content.sound = .default }
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "change-\(item.id)", content: content, trigger: nil))

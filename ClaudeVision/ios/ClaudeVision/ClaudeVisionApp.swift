@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct ClaudeVisionApp: App {
@@ -9,6 +10,7 @@ struct ClaudeVisionApp: App {
         Glasses.configure()
         // Here and not in a screen: a message from the watch starts the app without showing one.
         if !isTesting {
+            UNUserNotificationCenter.current().delegate = PhoneTexts.shared
             WatchLink.shared.start()
             Task.detached(priority: .utility) { try? EngineFiles().keep() }
         }
