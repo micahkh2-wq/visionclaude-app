@@ -108,6 +108,101 @@ jobs:
           curl -fsS -X PUT -H "content-type: application/octet-stream" --data-binary @Update.ipa "$LINK" >/dev/null
           echo "Build $BUILD is ready for the phone."
 
+  # The app for the tests, built once for both Macs that test it.
+  test-build:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # Not needed when the phone's tests and the voice's both passed with everything they cover as it is now.
+      - name: See what the tests cover
+        id: covers
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          for part in app voice; do
+            VERSION=$(bash test-version.sh $part)
+            [ ${#VERSION} = 40 ]
+            echo "$part=passed-$part-$VERSION" >> "$GITHUB_OUTPUT"
+          done
+
+      - uses: actions/cache/restore@v4
+        id: app
+        with:
+          path: passed-app
+          key: ${{ steps.covers.outputs.app }}
+          lookup-only: true
+
+      - uses: actions/cache/restore@v4
+        id: voice
+        with:
+          path: passed-voice
+          key: ${{ steps.covers.outputs.voice }}
+          lookup-only: true
+
+      # What the compiler made last time. It only holds this public code: the job that knows the owner's cloud keeps nothing.
+      - uses: actions/cache@v4
+        if: steps.app.outputs.cache-hit != 'true' || steps.voice.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ClaudeVision/ios/build/CompilationCache.noindex
+            ClaudeVision/ios/build/SourcePackages
+          key: test-build-${{ github.run_id }}
+          restore-keys: |
+            test-build-
+            test-
+
+      - name: Get XcodeGen
+        if: steps.app.outputs.cache-hit != 'true' || steps.voice.outputs.cache-hit != 'true'
+        run: bash get-xcodegen.sh
+
+      # The simulated camera needs an HEVC clip (Meta's sample app has one), and the voice test a real voice file.
+      - name: Generate Xcode project
+        if: steps.app.outputs.cache-hit != 'true' || steps.voice.outputs.cache-hit != 'true'
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          mkdir -p ClaudeVisionTests/Downloaded
+          bash get-voice.sh
+          curl -fsSL -o ClaudeVisionTests/Downloaded/plant.mp4 \
+            https://raw.githubusercontent.com/meta/meta-wearables-dat-ios/0b53e63aa8f2d45127d1887e8a425dd5236e3bf5/samples/CameraAccess/CameraAccess/TestResources/plant.mp4
+          curl -fsSL --retry 3 -o ClaudeVisionTests/Downloaded/af_heart.pt \
+            https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_heart.pt
+          xcodegen generate
+
+      - name: Build
+        if: steps.app.outputs.cache-hit != 'true' || steps.voice.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
+          xcodebuild \
+            -project ClaudeVision.xcodeproj \
+            -scheme ClaudeVision \
+            -destination "id=$DEVICE" \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            build-for-testing 2>&1 | tee test.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
+
+      - name: Pack it
+        if: steps.app.outputs.cache-hit != 'true' || steps.voice.outputs.cache-hit != 'true'
+        run: tar -cf test-app.tar --exclude '*.swiftmodule' --exclude '*.o' --exclude '*.a' -C build/Build/Products . && ls -l test-app.tar
+
+      # Anyone can download this. It has no owner's details in it: those are only filled in by the job above.
+      - uses: actions/upload-artifact@v4
+        if: steps.app.outputs.cache-hit != 'true' || steps.voice.outputs.cache-hit != 'true'
+        with:
+          name: Test app
+          path: ClaudeVision/ios/test-app.tar
+          compression-level: 1
+          retention-days: 1
+
+      - name: Show the end of the test log
+        if: failure()
+        run: |
+          tail -120 test.log || true
+          grep -E "error:" test.log | sort -u | head -9 | sed "s/^/::error::/" || true # these can be read without signing in
+
   # The voice tests make real speech, which takes minutes. So they run on a Mac of their own.
   test:
     strategy:
@@ -121,71 +216,78 @@ jobs:
     name: test-${{ matrix.part }}
     runs-on: macos-26-intel
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        working-directory: .
     steps:
+      # Tests that already passed with everything they cover as it is now are skipped.
       - uses: actions/checkout@v4
 
-      # What the compiler made last time. It only holds this public code: the job that knows the owner's cloud keeps nothing.
-      - uses: actions/cache@v4
+      - name: See what these tests cover
+        id: covers
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          VERSION=$(bash ClaudeVision/ios/test-version.sh ${{ matrix.part }})
+          [ ${#VERSION} = 40 ]
+          echo "key=passed-${{ matrix.part }}-$VERSION" >> "$GITHUB_OUTPUT"
+          echo passed > "$GITHUB_WORKSPACE/passed-${{ matrix.part }}"
+
+      - uses: actions/cache/restore@v4
+        id: passed
         with:
-          path: |
-            ClaudeVision/ios/build/CompilationCache.noindex
-            ClaudeVision/ios/build/SourcePackages
-          key: test-${{ matrix.part }}-${{ github.run_id }}
-          restore-keys: |
-            test-${{ matrix.part }}-
-            test-
+          path: passed-${{ matrix.part }}
+          key: ${{ steps.covers.outputs.key }}
+          lookup-only: true
 
-      - name: Get XcodeGen
-        run: bash get-xcodegen.sh
-
-      # It takes minutes to start, so it does that while the app is being built.
       - name: Start the simulated iPhone
+        if: steps.passed.outputs.cache-hit != 'true'
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')][-1])")
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE"
 
-      # The simulated camera needs an HEVC clip (Meta's sample app has one), and the voice test a real voice file.
-      - name: Generate Xcode project
+      - name: Get the app from the other Mac
+        if: steps.passed.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
-          mkdir -p ClaudeVisionTests/Downloaded
-          bash get-voice.sh
-          curl -fsSL -o ClaudeVisionTests/Downloaded/plant.mp4 \
-            https://raw.githubusercontent.com/meta/meta-wearables-dat-ios/0b53e63aa8f2d45127d1887e8a425dd5236e3bf5/samples/CameraAccess/CameraAccess/TestResources/plant.mp4
-          curl -fsSL --retry 3 -o ClaudeVisionTests/Downloaded/af_heart.pt \
-            https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_heart.pt
-          xcodegen generate
-
-      - name: Build
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -project ClaudeVision.xcodeproj \
-            -scheme ClaudeVision \
-            -destination "id=$DEVICE" \
-            -derivedDataPath build \
-            CODE_SIGN_IDENTITY=- \
-            COMPILER_INDEX_STORE_ENABLE=NO \
-            COMPILATION_CACHE_ENABLE_CACHING=YES \
-            build-for-testing 2>&1 | tee test.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)"
-
-      - name: Wait for the simulated iPhone
-        run: xcrun simctl bootstatus "$DEVICE"
+          ready() { [ -n "$(gh api "$RUN/artifacts?name=Test%20app" --jq '.artifacts[0].id // empty')" ]; }
+          until ready; do
+            result=$(gh api "$RUN/jobs" --jq '.jobs[] | select(.name == "test-build").conclusion // empty')
+            if [ -n "$result" ]; then # it has ended, so the app is there now or never
+              ready && break
+              echo "::error::There is no app to test: the test-build job ended with $result. If that is success, start the build again."
+              exit 1
+            fi
+            sleep 10
+          done
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "Test app"
+          mkdir Products && tar -xf test-app.tar -C Products && ls Products
 
       - name: Test
+        if: steps.passed.outputs.cache-hit != 'true'
         run: |
           set -o pipefail
           xcodebuild \
-            -project ClaudeVision.xcodeproj \
-            -scheme ClaudeVision \
+            -xctestrun "$(ls Products/ClaudeVision_*.xctestrun)" \
             -destination "id=$DEVICE" \
             -derivedDataPath build \
             -parallel-testing-enabled NO \
             -collect-test-diagnostics never \
             ${{ matrix.only }} \
             test-without-building 2>&1 | tee test.log | grep -E "error:|Test Case.*(passed|failed)|Executed|TEST.*(SUCCEEDED|FAILED)"
+
+      - uses: actions/cache/save@v4
+        if: steps.passed.outputs.cache-hit != 'true'
+        with:
+          path: passed-${{ matrix.part }}
+          key: ${{ steps.covers.outputs.key }}
 
       - name: Show the end of the test log
         if: failure()
@@ -194,7 +296,7 @@ jobs:
           grep -E "error:" test.log | sort -u | head -9 | sed "s/^/::error::/" || true # these can be read without signing in
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.passed.outputs.cache-hit != 'true'
         with:
           name: Screens-${{ matrix.part }}
           path: /tmp/visionclaude-screens
@@ -207,7 +309,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: See what these tests cover
+        id: covers
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          VERSION=$(bash test-version.sh watch)
+          [ ${#VERSION} = 40 ]
+          echo "key=passed-watch-$VERSION" >> "$GITHUB_OUTPUT"
+          echo passed > "$GITHUB_WORKSPACE/passed-watch"
+
+      - uses: actions/cache/restore@v4
+        id: passed
+        with:
+          path: passed-watch
+          key: ${{ steps.covers.outputs.key }}
+          lookup-only: true
+
       - uses: actions/cache@v4
+        if: steps.passed.outputs.cache-hit != 'true'
         with:
           path: |
             ClaudeVision/ios/build/CompilationCache.noindex
@@ -216,6 +335,7 @@ jobs:
           restore-keys: watch-
 
       - name: Start the simulated watch
+        if: steps.passed.outputs.cache-hit != 'true'
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k in sorted(d) if 'watchOS' in k for x in d[k] if x['name'].startswith('Apple Watch')][-1])")
@@ -223,15 +343,18 @@ jobs:
           xcrun simctl boot "$DEVICE"
 
       - name: Get XcodeGen
+        if: steps.passed.outputs.cache-hit != 'true'
         run: bash get-xcodegen.sh
 
       - name: Generate Xcode project
+        if: steps.passed.outputs.cache-hit != 'true'
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           mkdir -p ClaudeVisionTests/Downloaded Kokoro # the watch app needs neither, but the project lists them
           xcodegen generate
 
       - name: Test
+        if: steps.passed.outputs.cache-hit != 'true'
         run: |
           set -o pipefail
           # A watch that is still starting up says it doesn't know the app. So test once it is ready.
@@ -253,6 +376,7 @@ jobs:
 
       # Opens every screen with sample data and takes a picture of it.
       - name: Draw the screens
+        if: steps.passed.outputs.cache-hit != 'true'
         run: |
           mkdir -p /tmp/watch-screens
           xcrun simctl boot "$DEVICE" 2>/dev/null || true
@@ -266,8 +390,14 @@ jobs:
             case $screen in drawing|now) sleep 1; xcrun simctl io "$DEVICE" screenshot "/tmp/watch-screens/$screen-2.png";; esac
           done
 
+      - uses: actions/cache/save@v4
+        if: steps.passed.outputs.cache-hit != 'true'
+        with:
+          path: passed-watch
+          key: ${{ steps.covers.outputs.key }}
+
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.passed.outputs.cache-hit != 'true'
         with:
           name: Watch screens
           path: /tmp/watch-screens

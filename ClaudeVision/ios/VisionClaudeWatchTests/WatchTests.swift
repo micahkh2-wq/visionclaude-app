@@ -151,7 +151,9 @@ final class WatchTests: XCTestCase {
         model.count(try XCTUnwrap(model.ownScreens.first), 0, by: 2)
         model.count(try XCTUnwrap(model.ownScreens.first), 0, by: 2)
         XCTAssertEqual(model.ownScreens.first?.parts.first?.value, 5)
-        try await Task.sleep(for: .milliseconds(1200))
+        // It is sent a moment after the last tap. A watch that has just started can take longer. A second request would come right after.
+        for _ in 0..<100 where !FakeCloud.calls.contains(where: { $0.body["tool"] as? String == "set_count" }) { try await Task.sleep(for: .milliseconds(100)) }
+        try await Task.sleep(for: .milliseconds(500))
         let sent = FakeCloud.calls.filter { $0.body["tool"] as? String == "set_count" }
         XCTAssertEqual(sent.count, 1, "one request for all the taps")
         XCTAssertEqual((sent.first?.body["input"] as? [String: Any])?["value"] as? Double, 5)

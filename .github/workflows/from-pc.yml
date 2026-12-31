@@ -1,0 +1,81 @@
+name: Offer the owner's own build
+run-name: ${{ inputs.trial && 'Trial' || 'Offer' }}
+
+# The owner's PC tests and builds the app too, at the same time as the Macs. It only sends a build here after every phone,
+# voice and watch test passed there. When it is done first, this hands its build to the phone. The PC can't do that itself:
+# the cloud only takes builds from a run on GitHub. The Macs still finish, so what they passed is remembered.
+# Only someone who may write to this repository can start this, or make the draft release that the build comes in.
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit: { description: The commit that was built, required: true }
+      sha256: { description: The checksum of Update.ipa, required: true }
+      trial: { description: Check everything but offer nothing, type: boolean, default: true }
+
+permissions: {}
+
+concurrency:
+  group: from-pc
+
+jobs:
+  offer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write # a draft can't be seen with less
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
+      CLOUD_HOST: ${{ secrets.CLOUD_HOST }}
+      COMMIT: ${{ inputs.commit }}
+      SHA256: ${{ inputs.sha256 }}
+      TRIAL: ${{ inputs.trial }}
+      PC_KEY: ${{ secrets.PC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that this is still the newest code, and what the Macs say
+        run: |
+          [ "$GITHUB_REF" = refs/heads/claude/app ]
+          [ "$COMMIT" = "$GITHUB_SHA" ] || { echo "::error::There is newer code than what the PC built."; exit 1; }
+          echo "BUILD=$(cat build-number)" >> "$GITHUB_ENV"
+          read -r MACS STATUS RESULT < <(gh api "repos/$GH_REPO/actions/workflows/build-ios.yml/runs?head_sha=$COMMIT" --jq '.workflow_runs[0] | "\(.id) \(.status) \(.conclusion)"')
+          echo "Macs: $STATUS $RESULT"
+          [ "$STATUS" != completed ] || [ "$RESULT" = success ] || { echo "::error::Not offered: the build on the Macs ended with $RESULT."; exit 1; }
+          FAILED=$(gh api "repos/$GH_REPO/actions/runs/$MACS/jobs" --jq '[.jobs[] | select(.conclusion == "failure").name] | join(", ")')
+          [ -z "$FAILED" ] || { echo "::error::Not offered: on the Macs, $FAILED did not pass."; exit 1; }
+          echo "MACS_DONE=$([ "$STATUS" = completed ] && echo yes || echo no)" >> "$GITHUB_ENV"
+
+      - name: Get the build and check it
+        run: |
+          # Encrypted, because it has the owner's cloud address in it.
+          gh release download "pc-$BUILD" --pattern Update.enc
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:PC_KEY -in Update.enc -out Update.ipa
+          echo "$SHA256  Update.ipa" | sha256sum -c -
+          python3 - <<'P'
+          import os, plistlib, zipfile
+          ipa = zipfile.ZipFile('Update.ipa')
+          for path, bundle in (('Payload/ClaudeVision.app', ''), ('Payload/ClaudeVision.app/Watch/VisionClaudeWatch.app', '.watchkitapp')):
+              info = plistlib.loads(ipa.read(f'{path}/Info.plist'))
+              assert info['CFBundleIdentifier'] == os.environ['BUNDLE_ID'] + bundle, 'another app'
+              assert info['CFBundleVersion'] == os.environ['BUILD'], 'another build'
+              ipa.getinfo(f'{path}/Metadata.appintents/extract.actionsdata')
+          P
+
+      - name: Offer it to the phone
+        if: env.TRIAL == 'false' && env.MACS_DONE == 'no'
+        run: |
+          TOKEN=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=glasses-builds" | jq -r .value)
+          echo "::add-mask::$TOKEN"
+          LINK=$(curl -fsS -H "x-build-token: $TOKEN" -d "{\"build\":$BUILD}" "https://$CLOUD_HOST/functions/v1/glasses" | jq -r .url)
+          echo "::add-mask::$LINK"
+          curl -fsS -X PUT -H "content-type: application/octet-stream" --data-binary @Update.ipa "$LINK" >/dev/null
+          echo "Build $BUILD is ready for the phone."
+
+      - name: Remove the draft
+        if: always()
+        run: gh release delete "pc-$(cat build-number)" --yes || true
