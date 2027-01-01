@@ -16,7 +16,7 @@ struct AskScreen: View {
                         }
                         .id("thinking").transition(.scale.combined(with: .opacity))
                     } else {
-                        Speak(title: "Talk", icon: "mic.fill", prompt: "Ask Claude", big: true) { text in Task { await model.ask(text) } }
+                        Speak(title: "Talk", icon: "mic.fill", prompt: "Ask Claire", big: true) { text in Task { await model.ask(text) } }
                             .buttonStyle(.borderedProminent)
                             .disabled(model.busy != nil)
                     }

@@ -38,7 +38,7 @@ final class PhoneLink: NSObject, WCSessionDelegate {
         }
         let out: [String: Any] = try await withCheckedThrowingContinuation { done in
             WCSession.default.sendMessage(message, replyHandler: { done.resume(returning: $0) }, errorHandler: { _ in
-                done.resume(throwing: CloudError(message: "Your iPhone didn't answer. Open VisionClaude on it and try again."))
+                done.resume(throwing: CloudError(message: "Your iPhone didn't answer. Open Sidekick on it and try again."))
             })
         }
         if let problem = out["problem"] as? String { throw CloudError(message: problem) }

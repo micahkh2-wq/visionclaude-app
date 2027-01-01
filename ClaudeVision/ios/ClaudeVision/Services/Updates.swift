@@ -66,12 +66,12 @@ struct Updates {
 /// It gives a link and not the file, because iOS lets an app hand Shortcuts at most 10 MB. An update is 27.
 struct GetUpdateLink: AppIntent {
     static var title: LocalizedStringResource = "Get Update Link"
-    static var description = IntentDescription("Gives the link to the newest version of VisionClaude, for SideStore to install. Stops the shortcut if this phone already has it.")
+    static var description = IntentDescription("Gives the link to the newest version of Sidekick, for SideStore to install. Stops the shortcut if this phone already has it.")
     static var openAppWhenRun = false
 
     func perform() async throws -> some IntentResult & ReturnsValue<URL> {
         guard let link = try await Updates().link() else {
-            throw CloudError(message: "This phone already has the newest version of VisionClaude.")
+            throw CloudError(message: "This phone already has the newest version of Sidekick.")
         }
         await WatchLink.shared.model?.makeWayForUpdate()
         return .result(value: link)

@@ -1,9 +1,9 @@
 import SwiftUI
 
-// MARK: - Anthropic Accent Color
+// MARK: - Accent Color: Claire's amber, as on her page
 
 extension Color {
-    static let anthropicOrange = Color(red: 232/255, green: 123/255, blue: 53/255)
+    static let anthropicOrange = Color(red: 242/255, green: 163/255, blue: 58/255)
 }
 
 // MARK: - ContentView
@@ -12,6 +12,8 @@ struct ContentView: View {
     @StateObject private var viewModel: SessionViewModel
     private let autoStart: Bool
     @State private var showSettings = false
+    /// Claire's page is the first screen. The one for talking and pictures is under it.
+    @State private var showClaire: Bool
     @State private var textInput = ""
     @State private var hasStarted = false
     @Environment(\.scenePhase) private var scenePhase
@@ -23,9 +25,21 @@ struct ContentView: View {
     init(viewModel: SessionViewModel? = nil, autoStart: Bool = true) {
         _viewModel = StateObject(wrappedValue: viewModel ?? SessionViewModel())
         self.autoStart = autoStart
+        _showClaire = State(initialValue: autoStart)
     }
 
     var body: some View {
+        ZStack {
+            talkScreen
+                .accessibilityHidden(showClaire)
+            if showClaire {
+                ClaireView(viewModel: viewModel, talk: { withAnimation { showClaire = false } }, settings: { showSettings = true })
+                    .transition(.move(edge: .leading))
+            }
+        }
+    }
+
+    private var talkScreen: some View {
         ZStack {
             // -- Background --
             backgroundLayer
@@ -308,6 +322,19 @@ struct ContentView: View {
             }
 
             Spacer()
+
+            // Claire: yeses, jobs, talks, abilities and permissions
+            Button {
+                triggerHaptic(.light)
+                withAnimation { showClaire = true }
+            } label: {
+                Image(systemName: "sun.max")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(width: 36, height: 36)
+                    .background(.ultraThinMaterial, in: Circle())
+            }
+            .accessibilityLabel("Claire's page")
 
             // Settings button
             Button {

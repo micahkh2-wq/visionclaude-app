@@ -136,7 +136,7 @@ class SessionViewModel: ObservableObject {
 
     func start() async {
         speechAllowed = await speechManager.requestAuthorization()
-        if !speechAllowed { errorMessage = "Allow Microphone and Speech Recognition for VisionClaude in iPhone Settings." }
+        if !speechAllowed { errorMessage = "Allow Microphone and Speech Recognition for Sidekick in iPhone Settings." }
         speechManager.warmUp()
         glasses.start()
         WatchLink.shared.model = self

@@ -46,7 +46,7 @@ final class Cloud {
 
     /// Swaps the 10-minute code from Docket (Settings, Phone) for a key of this phone's own.
     func pair(code: String) async throws {
-        let out = try await post("docket", ["action": "pair", "code": code, "label": "VisionClaude (glasses)"], paired: false)
+        let out = try await post("docket", ["action": "pair", "code": code, "label": "Sidekick (iPhone)"], paired: false)
         guard let key = out["key"] as? String else { throw CloudError(message: "Docket sent an answer this app doesn't understand.") }
         keys.key = key
     }
@@ -75,7 +75,7 @@ final class Cloud {
             return h
         }
         let out = try await post("glasses", body, timeout: 120)
-        guard let reply = out["reply"] as? String else { throw CloudError(message: "Claude sent no answer. Try again.") }
+        guard let reply = out["reply"] as? String else { throw CloudError(message: "Claire sent no answer. Try again.") }
         if out["error"] != nil { throw CloudError(message: reply) }
         return out
     }

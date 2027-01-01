@@ -13,13 +13,14 @@ final class ScreenTests: XCTestCase {
         return SessionViewModel(cloud: cloud, outbox: PictureOutbox(cloud: cloud, folder: folder), glasses: Glasses(), speech: SpeechManager())
     }
 
-    private func draw<V: View>(_ view: V, as name: String, height: CGFloat = 874) async throws {
+    private func draw<V: View>(_ view: V, as name: String, height: CGFloat = 874, ready: () -> Bool = { true }) async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: height)
         window.overrideUserInterfaceStyle = .dark
         window.rootViewController = UIHostingController(rootView: view.preferredColorScheme(.dark))
         window.makeKeyAndVisible()
+        for _ in 0..<80 where !ready() { try await Task.sleep(for: .seconds(0.5)) }
         try await Task.sleep(for: .seconds(1.5))
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
         window.isHidden = true
@@ -41,6 +42,30 @@ final class ScreenTests: XCTestCase {
         model.state = .waiting
         try await draw(ContentView(viewModel: model, autoStart: false), as: "main")
         model.speechManager.stop()
+    }
+
+    /// The first screen, with a page and without one. The page runs, asks the app for the jobs and gets an answer.
+    func testClaireScreen() async throws {
+        let html = """
+        <!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+        <meta name="viewport" content="width=device-width"></head><body style="background:#141b18;color:#e6eadf;font:24px sans-serif"><p>Her page</p><script>
+        webkit.messageHandlers.claire.postMessage({action: 'list'}).then((r) => {
+          document.querySelector('p').textContent = 'Version ' + r.version;
+          return webkit.messageHandlers.claire.postMessage({action: 'cancel', id: 'got ' + r.version});
+        });
+        </script></body></html>
+        """
+        for (name, html) in [("claire", html), ("claire-none", "")] {
+            let model = model(paired: true)
+            model.state = .waiting
+            FakeCloud.answer("claire", .json(200, html.isEmpty ? ["version": 0] : ["version": 1, "html": html]))
+            let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "claire.json")
+            let page = ClairePage(cloud: FakeCloud.make(keys: MemoryKeys("k")), file: file)
+            let answered = { FakeCloud.calls.contains { $0.body["id"] as? String == "got 1" } }
+            try await draw(ClaireView(viewModel: model, talk: {}, settings: {}, page: page), as: name, ready: { html.isEmpty || answered() })
+            XCTAssertEqual(page.saved, html.isEmpty ? nil : html)
+            XCTAssertEqual(answered(), !html.isEmpty)
+        }
     }
 
     func testListeningStartsAndStops() async throws {

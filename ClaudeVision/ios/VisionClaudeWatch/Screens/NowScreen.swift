@@ -18,7 +18,7 @@ struct NowScreen: View {
                 if let reply = model.lastReply {
                     Button { withAnimation { model.page = .ask } } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Label("Claude said", systemImage: "sparkles").font(.caption2.bold()).foregroundStyle(model.accent)
+                            Label("Claire said", systemImage: "sparkles").font(.caption2.bold()).foregroundStyle(model.accent)
                             Text(reply).font(.footnote).lineLimit(3)
                         }
                         .card(model.accent)

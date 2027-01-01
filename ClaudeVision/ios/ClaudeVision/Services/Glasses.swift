@@ -66,7 +66,7 @@ final class Glasses: ObservableObject {
     @Published private(set) var cameraAllowed: Bool?
     @Published private(set) var note: String?
 
-    /// Called when the owner says "Hey Meta, open VisionClaude".
+    /// Called when the owner says "Hey Meta, open Sidekick".
     var onVoiceLaunch: (() -> Void)?
 
     private var watching: [Task<Void, Never>] = []

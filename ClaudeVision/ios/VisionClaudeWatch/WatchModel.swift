@@ -126,14 +126,14 @@ final class WatchModel: ObservableObject {
         do { return try await work(cloud) } catch let error as CloudError where error.isNotPaired {
             let old = keys.key
             try await fetchKey()
-            guard keys.key != old else { throw CloudError(message: "Docket no longer accepts this iPhone. Open VisionClaude on it to fix that.") }
+            guard keys.key != old else { throw CloudError(message: "Docket no longer accepts this iPhone. Open Sidekick on it to fix that.") }
             return try await work(cloud)
         }
     }
 
     private func fetchKey() async throws {
         let out = try await askPhone(["do": "status"])
-        guard let key = out["key"] as? String, !key.isEmpty else { throw CloudError(message: "Set up VisionClaude on your iPhone first.") }
+        guard let key = out["key"] as? String, !key.isEmpty else { throw CloudError(message: "Set up Sidekick on your iPhone first.") }
         keys.key = key
         phone = PhoneStatus(out)
     }
@@ -213,7 +213,7 @@ final class WatchModel: ObservableObject {
             self.messages.append(Message(role: .user, text: text))
             self.page = .ask
             let out = try await self.askPhone(["do": "ask", "id": picture.id, "text": text, "history": history])
-            guard out["reply"] is String else { throw CloudError(message: "Claude sent no answer. Try again.") }
+            guard out["reply"] is String else { throw CloudError(message: "Claire sent no answer. Try again.") }
             self.picture = nil
             self.answered(out)
         }

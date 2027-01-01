@@ -135,7 +135,7 @@ struct SettingsView: View {
         } header: {
             header("3. Glasses camera", "eyeglasses")
         } footer: {
-            Text("Needs Developer Mode turned on in the Meta AI app. Talking to Claude works without this step.")
+            Text("Needs Developer Mode turned on in the Meta AI app. Talking to Claire works without this step.")
         }
     }
 
@@ -285,7 +285,7 @@ struct SettingsView: View {
                 .textCase(nil)
                 .font(.subheadline.weight(.semibold))
         } footer: {
-            Text("Modes inject specialized context so Claude responds as a domain expert. Toggle built-in modes to show or hide them from the quick selector.")
+            Text("Modes inject specialized context so Claire responds as a domain expert. Toggle built-in modes to show or hide them from the quick selector.")
         }
     }
 
@@ -332,7 +332,7 @@ struct SettingsView: View {
                 .textCase(nil)
                 .font(.subheadline.weight(.semibold))
         } footer: {
-            Text("\u{201C}Hey Claude\u{201D} works with the phone locked, as long as the app hasn't been swiped away. It is recognized on the phone and uses extra battery. Glasses are used automatically when they are connected over Bluetooth. Pause Threshold controls how long VisionClaude waits after you stop speaking before sending your message. Lower values feel snappier.")
+            Text("\u{201C}Hey Claude\u{201D} works with the phone locked, as long as the app hasn't been swiped away. It is recognized on the phone and uses extra battery. Glasses are used automatically when they are connected over Bluetooth. Pause Threshold controls how long Claire waits after you stop speaking before sending your message. Lower values feel snappier.")
         }
     }
 
@@ -375,7 +375,7 @@ struct SettingsView: View {
 
             workButton("Play a test", disabled: false) { try await viewModel.testVoice() }
         } header: {
-            header("Claude\u{2019}s voice", "waveform.circle")
+            header("Claire\u{2019}s voice", "waveform.circle")
         } footer: {
             Text("The voice is made on this phone: no account, no cost, no connection needed. Voice files are Kokoro voices ending in .pt or .bin. Use only voices you have permission to use. Swipe one of yours left to remove it.")
         }
@@ -499,7 +499,7 @@ struct AddCustomModeView: View {
                 } header: {
                     Text("System Prompt")
                 } footer: {
-                    Text("Instructions for Claude when this mode is active. Be specific about the expertise and response style you want.")
+                    Text("Instructions for Claire when this mode is active. Be specific about the expertise and response style you want.")
                 }
 
                 // Quick Actions

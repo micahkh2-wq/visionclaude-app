@@ -41,7 +41,7 @@ final class WatchLink: NSObject {
             case "picture": return try await picture()
             case "docket": return try await toDocket(try find(message))
             case "ask": return try await ask(message, about: try find(message))
-            default: return ["problem": "Update VisionClaude on your iPhone."]
+            default: return ["problem": "Update Sidekick on your iPhone."]
             }
         } catch { return ["problem": error.localizedDescription] }
     }
@@ -71,7 +71,7 @@ final class WatchLink: NSObject {
         var out = status(withKey: false)
         // iOS doesn't let an app turn the microphone on from the background.
         if message["handsFree"] as? Bool == true, out["listening"] as? Bool != true {
-            out["note"] = "Open VisionClaude on your iPhone once so it can start listening."
+            out["note"] = "Open Sidekick on your iPhone once so it can start listening."
         }
         return out
     }

@@ -7,11 +7,11 @@ struct TextsView: View {
     @State private var result: String?
 
     private let steps = [
-        "Open Shortcuts, go to Automation, tap + and choose Notification. App: VisionClaude. Title is: Do it. Choose Run Immediately and Allow Running When Locked.",
-        "Tap New Blank Automation. Add \u{201C}Get Text to Send\u{201D} from VisionClaude.",
+        "Open Shortcuts, go to Automation, tap + and choose Notification. App: Sidekick. Title is: Do it. Choose Run Immediately and Allow Running When Locked.",
+        "Tap New Blank Automation. Add \u{201C}Get Text to Send\u{201D} from Sidekick.",
         "Add \u{201C}If\u{201D}. Tap its input, choose Text to Send, tap it again and choose Number. Set it to: is not, none.",
         "Inside the If, add \u{201C}Send Message\u{201D} from Messages. Message: Text to Send, Message. Recipient: Text to Send, Number. Turn Show Compose Sheet off.",
-        "Below it, still inside the If, add \u{201C}Text Was Sent\u{201D} from VisionClaude. Tap Done.",
+        "Below it, still inside the If, add \u{201C}Text Was Sent\u{201D} from Sidekick. Tap Done.",
     ]
 
     var body: some View {

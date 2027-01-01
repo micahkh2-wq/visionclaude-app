@@ -91,7 +91,7 @@ final class GlassesTests: XCTestCase {
         XCTAssertFalse(session.isProcessing)
     }
 
-    func testHeyMetaOpenVisionClaude() async throws {
+    func testHeyMetaOpenSidekick() async throws {
         let launched = expectation(description: "listening starts")
         launched.assertForOverFulfill = false
         glasses.onVoiceLaunch = { launched.fulfill() }

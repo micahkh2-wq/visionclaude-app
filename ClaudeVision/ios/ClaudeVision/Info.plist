@@ -7,7 +7,7 @@
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundleDisplayName</key>
-	<string>VisionClaude</string>
+	<string>Sidekick</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>CFBundleShortVersionString</key>
@@ -21,19 +21,19 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>VisionClaude needs microphone access for voice conversations with Claude.</string>
+	<string>Sidekick needs microphone access for talking to you.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>VisionClaude uses speech recognition to transcribe your voice for Claude.</string>
+	<string>Sidekick uses speech recognition to hear what you ask.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>VisionClaude uses Bluetooth to take pictures with your Meta glasses.</string>
+	<string>Sidekick uses Bluetooth to take pictures with your Meta glasses.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>For questions like “What's the weather?” or “How do I get home?”. VisionClaude looks only when you ask one.</string>
+	<string>For questions like “What's the weather?” or “How do I get home?”. Sidekick looks only when you ask one.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>With Always, questions like “How do I get home?” also work through your glasses while the phone is locked. VisionClaude looks only when you ask one.</string>
+	<string>With Always, questions like “How do I get home?” also work through your glasses while the phone is locked. Sidekick looks only when you ask one.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>VisionClaude looks up the number of the person you want to text. Your contacts stay on this phone.</string>
+	<string>Sidekick looks up the number of the person you want to text. Your contacts stay on this phone.</string>
 	<key>NSAlarmKitUsageDescription</key>
-	<string>VisionClaude rings when a timer you asked Claude for ends.</string>
+	<string>Sidekick rings when a timer you asked for ends.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

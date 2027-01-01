@@ -22,7 +22,7 @@ struct CameraScreen: View {
                     Button { Task { await model.takePicture() } } label: { shutter }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Take a picture")
-                    Text("Your glasses take it. Then send it to Docket, ask about it, or have Claude solve it. Your iPhone has to be nearby.")
+                    Text("Your glasses take it. Then send it to Docket, ask about it, or have Claire solve it. Your iPhone has to be nearby.")
                         .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
             }

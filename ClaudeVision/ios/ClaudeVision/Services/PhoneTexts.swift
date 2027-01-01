@@ -51,7 +51,7 @@ struct Person: Equatable {
 }
 
 /// Sends a text from his own number. iOS lets no app do that by itself, but a shortcut may. So this puts the text ready and
-/// posts a silent notification, which starts his shortcut "Do it" (iOS 27: "When I receive a notification from VisionClaude").
+/// posts a silent notification, which starts his shortcut "Do it" (iOS 27: "When I receive a notification from Sidekick").
 /// The shortcut takes the text from here, sends it with Messages, and reports back. The notification says nothing about it,
 /// and a shortcut that runs without a text waiting gets none.
 @MainActor
@@ -99,7 +99,7 @@ final class PhoneTexts: NSObject, UNUserNotificationCenterDelegate {
         switch step {
         case .sent: store.set(true, forKey: Self.readyKey)
         case .taken: throw CloudError(message: "I can't tell if the text to \(person.name) went out. Your iPhone may be asking if it may send it, so unlock it and look before you try again.")
-        default: throw CloudError(message: "The text to \(person.name) didn't go out, because the shortcut Do it didn't start. The steps are in VisionClaude's settings, under Texts.")
+        default: throw CloudError(message: "The text to \(person.name) didn't go out, because the shortcut Do it didn't start. The steps are in Sidekick's settings, under Texts.")
         }
     }
 
@@ -114,15 +114,15 @@ final class PhoneTexts: NSObject, UNUserNotificationCenterDelegate {
 
     /// Asks for what texts need, while he is looking at the phone.
     func prepare() async throws {
-        guard try await CNContactStore().requestAccess(for: .contacts) else { throw CloudError(message: "Allow contacts for VisionClaude in iPhone Settings, so that a name is enough.") }
-        guard try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) else { throw CloudError(message: "Allow notifications for VisionClaude in iPhone Settings. One of them starts the shortcut.") }
+        guard try await CNContactStore().requestAccess(for: .contacts) else { throw CloudError(message: "Allow contacts for Sidekick in iPhone Settings, so that a name is enough.") }
+        guard try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) else { throw CloudError(message: "Allow notifications for Sidekick in iPhone Settings. One of them starts the shortcut.") }
     }
 
     // MARK: - The phone itself
 
     nonisolated static func contacts() async throws -> [Person] {
         let store = CNContactStore()
-        guard try await store.requestAccess(for: .contacts) else { throw CloudError(message: "I may not look in your contacts. Allow it for VisionClaude in iPhone Settings.") }
+        guard try await store.requestAccess(for: .contacts) else { throw CloudError(message: "I may not look in your contacts. Allow it for Sidekick in iPhone Settings.") }
         let request = CNContactFetchRequest(keysToFetch: [CNContactGivenNameKey, CNContactFamilyNameKey, CNContactNicknameKey, CNContactOrganizationNameKey, CNContactPhoneNumbersKey] as [CNKeyDescriptor])
         var people: [Person] = []
         try store.enumerateContacts(with: request) { contact, _ in
@@ -135,7 +135,7 @@ final class PhoneTexts: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated static func notify() async throws {
         let center = UNUserNotificationCenter.current()
-        guard await center.notificationSettings().authorizationStatus == .authorized else { throw CloudError(message: "The text didn't go out. Allow notifications for VisionClaude in iPhone Settings first.") }
+        guard await center.notificationSettings().authorizationStatus == .authorized else { throw CloudError(message: "The text didn't go out. Allow notifications for Sidekick in iPhone Settings first.") }
         center.removeDeliveredNotifications(withIdentifiers: [category])
         let content = UNMutableNotificationContent()
         content.title = "Do it"
@@ -185,7 +185,7 @@ struct GetTextToSend: AppIntent {
 
 struct TextWasSent: AppIntent {
     static var title: LocalizedStringResource = "Text Was Sent"
-    static var description = IntentDescription("Tells VisionClaude that Messages has sent the text.")
+    static var description = IntentDescription("Tells Sidekick that Messages has sent the text.")
     static var openAppWhenRun = false
 
     func perform() async throws -> some IntentResult {

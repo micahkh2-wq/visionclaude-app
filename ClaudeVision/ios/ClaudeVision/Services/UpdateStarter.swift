@@ -1,7 +1,7 @@
 import UIKit
 import UserNotifications
 
-/// Starts the owner's shortcut "Update VisionClaude", which has SideStore install the newest version. iOS lets an app open
+/// Starts the owner's shortcut "Update VisionClaude" (its name on the phone, from before this app was called Sidekick), which has SideStore install the newest version. iOS lets an app open
 /// Shortcuts only while it is on screen. Otherwise this leaves a notification, and the update starts when he comes back.
 @MainActor
 final class UpdateStarter {
@@ -47,7 +47,7 @@ final class UpdateStarter {
 
     static func notify() async {
         let content = UNMutableNotificationContent()
-        content.title = "Update VisionClaude"
+        content.title = "Update Sidekick"
         content.body = "Tap to install the new version."
         content.sound = .default
         // Always the same name, so that asking twice doesn't leave two.

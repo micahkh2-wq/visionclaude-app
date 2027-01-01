@@ -141,7 +141,7 @@ extension WatchModel {
 // MARK: - The Action button, Siri and Shortcuts
 
 struct AskClaude: AppIntent {
-    static var title: LocalizedStringResource = "Ask Claude"
+    static var title: LocalizedStringResource = "Ask Claire"
     static var openAppWhenRun = true
 
     @MainActor func perform() async throws -> some IntentResult {

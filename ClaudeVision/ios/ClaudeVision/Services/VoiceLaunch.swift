@@ -1,7 +1,7 @@
 import Foundation
 import MWDATCore
 
-/// Listens for "Hey Meta, open VisionClaude". The channel drops when the glasses go away, so it reopens itself.
+/// Listens for "Hey Meta, open Sidekick". The channel drops when the glasses go away, so it reopens itself.
 @MainActor
 final class VoiceLaunch {
     private let onLaunch: @MainActor () -> Void

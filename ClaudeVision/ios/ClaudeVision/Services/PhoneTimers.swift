@@ -75,7 +75,7 @@ struct PhoneBell: Bell {
             do { return try await alarm(at: time, name: name) } catch { print("alarm: \(error)") } // then a notification
         }
         guard await center.notificationSettings().authorizationStatus == .authorized else {
-            throw CloudError(message: "The timer didn't start. Allow alarms and notifications for VisionClaude in iPhone Settings, then ask again.")
+            throw CloudError(message: "The timer didn't start. Allow alarms and notifications for Sidekick in iPhone Settings, then ask again.")
         }
         let content = UNMutableNotificationContent()
         content.title = name
