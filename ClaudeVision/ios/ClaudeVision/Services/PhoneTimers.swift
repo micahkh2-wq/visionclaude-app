@@ -8,11 +8,25 @@ enum PhoneAction: Equatable {
     case cancelTimers
     case update(build: Int)
     case text(to: String, message: String)
+    case hand(String, [String: Any])    // one of `Hands`
+    case look([String: Any])            // something to look up, and then ask again with what was found
 
     /// What this app can do, sent along so that Claude doesn't promise more than an older app can keep.
     static let known = ["timer", "update", "news"]
+    static let tooOld = "This version of the app can't do that. Install the newest one."
 
-    init?(_ json: [String: Any]) {
+    static func == (a: PhoneAction, b: PhoneAction) -> Bool { String(describing: a) == String(describing: b) }
+
+    /// Another person hears of it, or it leaves the app. Not done any more once he has stopped her.
+    var needsHisEar: Bool {
+        switch self {
+        case .text, .look: return true
+        case .hand(let name, _): return ["call", "draft", "open", "shortcut"].contains(name)
+        default: return false
+        }
+    }
+
+    init?(_ json: [String: Any], hands: Set<String> = []) {
         switch json["do"] as? String {
         case "set_timer":
             guard let seconds = json["seconds"] as? Double, seconds >= 1, seconds <= 86400 else { return nil }
@@ -24,6 +38,8 @@ enum PhoneAction: Equatable {
         case "text":
             guard let to = json["to"] as? String, let message = json["text"] as? String, !to.isEmpty, !message.isEmpty else { return nil }
             self = .text(to: to, message: message)
+        case "look": self = .look(json)
+        case let name? where hands.contains(name): self = .hand(name, json)
         default: return nil
         }
     }
@@ -31,24 +47,32 @@ enum PhoneAction: Equatable {
 
 struct Answer {
     let reply: String
+    var rest = "" // what was not in the sentences that came before it
     var actions: [PhoneAction] = []
+    var did: [String] = []
     var sentChange = false // a coding session or the laptop is at work, and there will be news
 }
 
 // Here and not in Cloud.swift, because the watch app uses that file too and has no timers.
 extension Cloud {
-    func ask(_ text: String, image: Data?, history: [Turn], style: String, canText: Bool = false, place: String? = nil) async throws -> Answer {
+    /// `found` is what the phone looked up for this question, and `done` what was already done for it.
+    func ask(_ text: String, image: Data?, history: [Turn], style: String, canText: Bool = false, place: String? = nil,
+             hands: [String] = [], found: [[String: Any]] = [], done: [String] = [], say: ((String) async -> Void)? = nil) async throws -> Answer {
         var extra: [String: Any] = [
-            "can": PhoneAction.known + (canText ? ["text"] : []), "build": Updates().installed,
+            "can": PhoneAction.known + (canText ? ["text"] : []) + hands, "build": Updates().installed,
             "open": await MainActor.run { UIApplication.shared.applicationState == .active },
         ]
         if let place { extra["place"] = place }
-        let out = try await answer(text, image: image, history: history, style: style, extra: extra)
-        let wanted = out["phone"] as? [[String: Any]] ?? [], actions = wanted.compactMap(PhoneAction.init)
+        if !found.isEmpty { extra["found"] = found }
+        if !done.isEmpty { extra["done"] = done }
+        var heard = false
+        let out = try await answer(text, image: image, history: history, style: style, extra: extra, say: say.map { say in { heard = true; await say($0) } })
+        let wanted = out["phone"] as? [[String: Any]] ?? [], actions = wanted.compactMap { PhoneAction($0, hands: Set(hands)) }
         // Never repeat "the timer is set" over something this app didn't understand.
-        guard actions.count == wanted.count else { throw CloudError(message: "This version of the app can't do that. Install the newest one.") }
+        guard actions.count == wanted.count else { throw CloudError(message: PhoneAction.tooOld) }
         let did = out["did"] as? [String] ?? []
-        return Answer(reply: out["reply"] as? String ?? "", actions: actions, sentChange: did.contains("request_change") || did.contains("send_change") || did.contains("laptop_job"))
+        let reply = out["reply"] as? String ?? ""
+        return Answer(reply: reply, rest: out["rest"] as? String ?? (heard ? "" : reply), actions: actions, did: did, sentChange: did.contains("request_change") || did.contains("send_change") || did.contains("laptop_job") || did.contains("set_order"))
     }
 }
 
@@ -88,7 +112,7 @@ struct PhoneBell: Bell {
     }
 
     func cancelAll() throws {
-        center.removeAllPendingNotificationRequests() // timers are all this app uses them for
+        center.removeAllPendingNotificationRequests() // only timers wait for a time: everything else is shown at once
         guard #available(iOS 26.0, *) else { return }
         do { for alarm in try AlarmManager.shared.alarms { try AlarmManager.shared.cancel(id: alarm.id) } } catch {
             throw CloudError(message: "I couldn't cancel the timer. Try again.")
@@ -114,7 +138,7 @@ extension Bell {
             switch action {
             case .setTimer(let seconds, let name): try await ring(at: asked.addingTimeInterval(seconds), name: name)
             case .cancelTimers: try cancelAll()
-            case .update, .text: break // not the bell's work: SessionViewModel passes them on
+            case .update, .text, .hand, .look: break // not the bell's work: SessionViewModel passes them on
             }
         }
     }

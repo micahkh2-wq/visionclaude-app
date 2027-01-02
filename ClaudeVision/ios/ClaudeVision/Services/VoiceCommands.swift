@@ -4,6 +4,7 @@ import Foundation
 enum VoiceCommands {
     enum Request: Equatable {
         case cancel
+        case hold // "wait": be quiet and keep listening
         case pictureToDocket
         case lastPictureToDocket
         case ask(picture: Bool, docket: Bool)
@@ -27,7 +28,8 @@ enum VoiceCommands {
     private static let send = #"(?:send|put|add|save|upload|share)"#
     private static let into = #"(?:over )?(?:to|in|into|on)"#
 
-    private static let cancel = regex(#"^(?:never ?mind|cancel|cancel that|stop|stop listening|forget it|nothing|go away)$"#)
+    private static let cancel = regex(#"^(?:never ?mind|cancel|cancel that|stop|stop listening|stop talking|forget it|nothing|go away|quiet|be quiet|shh+|hush|enough|that'?s enough)$"#)
+    private static let hold = regex(#"^(?:wait|wait a (?:second|minute|moment|sec)|hold on|hang on|one second|pause)$"#)
     private static let sendLast = regex("^\(send) (?:that|it|that one|(?:that|the last|my last) (?:picture|photo|pic|one)) \(into) \(docket)$")
     private static let sendThis = regex("^\(send) (?:this|these|this (?:picture|photo|page)|what i'?m (?:looking at|seeing)|a (?:picture|photo)(?: of .+)?) \(into) \(docket)$")
     private static let take = regex(#"^(?:take|snap|get|grab|capture) (?:me )?(?:a|an|another|one more|the) ?(?:quick |new )?(?:picture|photo|pic|photograph|snapshot)\b(?! day)(.*)$"#)
@@ -49,6 +51,7 @@ enum VoiceCommands {
     static func parse(_ said: String) -> Request {
         let text = plain(said)
         if matches(cancel, text) { return .cancel }
+        if matches(hold, text) { return .hold }
         if matches(sendLast, text) { return .lastPictureToDocket }
         if matches(sendThis, text) { return .pictureToDocket }
         if let match = take.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)), let rest = Range(match.range(at: 1), in: text) {
@@ -56,6 +59,25 @@ enum VoiceCommands {
             return matches(thenAsk, String(text[rest])) ? .ask(picture: true, docket: true) : .pictureToDocket
         }
         return .ask(picture: look.contains { matches($0, text) }, docket: false)
+    }
+
+    // MARK: The end of a request
+
+    /// More is always coming after these.
+    private static let hanging = regex(#"\b(?:and|or|but|because|so|if|when|while|the|a|an|my|your|his|her|our|their|um+|uh+|like|than|then|also|plus|i|we|i'm|i'll)[.,…]?$"#)
+    /// After these too, unless it became a question: "What is it for?"
+    private static let dangling = regex(#"\b(?:to|for|of|in|on|at|from|by|with|about|as|into|that|is|are|was|it's)[,…]?$"#)
+
+    /// How much longer or shorter than the chosen pause to wait, by how finished it sounds. The recognizer writes a period or
+    /// a question mark only once it has heard a sentence end.
+    static func patience(_ text: String) -> Double {
+        let t = text.replacingOccurrences(of: "\u{2019}", with: "'").trimmingCharacters(in: .whitespacesAndNewlines)
+        if matches(hanging, t) || matches(dangling, t) { return 1.6 }
+        if let last = t.last, ".?!".contains(last) { return 0.6 }
+        switch parse(t) { // a whole command needs no period
+        case .cancel, .lastPictureToDocket: return 0.6
+        default: return 1
+        }
     }
 
     /// Lower case, no punctuation, none of the polite words around the request.

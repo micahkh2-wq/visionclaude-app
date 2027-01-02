@@ -90,14 +90,23 @@ actor PhoneVoice {
     init(files: VoiceFiles = VoiceFiles()) { self.files = files }
 
     /// Gets the engine ready, so the first answer doesn't wait for it.
-    func warmUp(_ voice: String) { _ = try? place(of: voice) }
+    func warmUp(_ voice: String) { _ = try? wav("Hello.", voice: voice) }
+
+    /// Seconds of work for each second of speech, lately. Above 1 she can't keep up with herself.
+    private(set) static var pace: Double {
+        get { UserDefaults.standard.object(forKey: "voicePace") as? Double ?? 0.5 }
+        set { UserDefaults.standard.set(newValue, forKey: "voicePace") }
+    }
 
     /// One piece of an answer as a WAV file.
-    func wav(_ text: String, voice: String) throws -> Data {
-        let place = try place(of: voice)
-        guard let audio = tts?.generate(text: text, sid: place, speed: 1), audio.audio != nil, audio.n > 0 else {
+    func wav(_ text: String, voice: String, speed: Double = 1) throws -> Data {
+        try Task.checkCancellation() // she was stopped before this one's turn came
+        let place = try place(of: voice), began = ContinuousClock.now
+        guard let audio = tts?.generate(text: text, sid: place, speed: Float(speed)), audio.audio != nil, audio.n > 0 else {
             throw CloudError(message: "The voice engine couldn't say that.")
         }
+        let length = Double(audio.n) / Double(audio.sampleRate)
+        if length > 1 { Self.pace = Self.pace * 0.8 + (ContinuousClock.now - began) / .seconds(length) * 0.2 }
         return ClaudeVision.wav(audio.samples.map { Int16(max(-1, min(1, $0)) * 32767) }, rate: Int(audio.sampleRate))
     }
 
@@ -133,6 +142,14 @@ actor PhoneVoice {
             loaded = need
         }
         return name == nil ? Voice.places[voice] ?? 3 : 0
+    }
+
+    /// The first sentence of an answer, in two if making all of it would keep him waiting for more than a second.
+    nonisolated static func opening(_ text: String, pace: Double) -> [String] {
+        guard Double(text.count) / 15 * pace > 1,
+              let cut = text.indices.first(where: { ",;:".contains(text[$0]) && text.distance(from: text.startIndex, to: $0) >= 25 && text[$0...].dropFirst().first == " " }),
+              text.distance(from: cut, to: text.endIndex) > 20 else { return [text] }
+        return [String(text[...cut]), text[cut...].dropFirst().trimmingCharacters(in: .whitespaces)]
     }
 
     /// Whole sentences, so it sounds natural, and short ones together: the engine rushes very short ones.

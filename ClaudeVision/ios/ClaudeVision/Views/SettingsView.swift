@@ -12,37 +12,30 @@ struct SettingsView: View {
     @State private var showAddCustomMode = false
     @State private var pickingVoice = false
 
-    // Anthropic brand accent
-    private let accentColor = Color(red: 232/255, green: 123/255, blue: 53/255)
-
     var body: some View {
         NavigationStack {
             List {
-                // -- The things to set up --
-                docketSection
-                claudeSection
-                glassesSection
-                updatesSection
-                Section {
-                    NavigationLink { TextsView() } label: { statusRow(PhoneTexts.shared.isReady ? "Texts work" : "Texts aren't set up yet", ok: PhoneTexts.shared.isReady) }
-                } header: {
-                    header("5. Texts", "message")
-                } footer: {
-                    Text("Claire sends texts from your own number, in your words or after your yes.")
+                Group {
+                    if !viewModel.isPaired { docketSection }
+                    glassesSection
+                    voiceSection
+                    claudeVoiceSection
+                    modesSection
+                    textsSection
+                    updatesSection
+                    claudeSection
+                    if viewModel.isPaired { docketSection }
                 }
-
-                // -- Modes --
-                modesSection
-
-                // -- Voice & Speech --
-                voiceSection
-
-                claudeVoiceSection
+                .headerProminence(.increased)
+                .listRowBackground(Color.card)
             }
             .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Color.room)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.large)
-            .tint(accentColor)
+            .tint(.coral)
+            .fontDesign(.rounded)
             .sheet(isPresented: $showAddCustomMode) {
                 AddCustomModeView(modeManager: modeManager)
             }
@@ -84,7 +77,7 @@ struct SettingsView: View {
                 }
             }
         } header: {
-            header("1. Docket", "tray.and.arrow.down")
+            Text("Docket")
         } footer: {
             Text("On your PC, open Docket, then Settings, then Phone, to get a code. It works once and lasts 10 minutes. After this the PC can be off.")
         }
@@ -96,7 +89,7 @@ struct SettingsView: View {
         Section {
             if viewModel.hasClaudeKey == true { statusRow("Claude is ready", ok: true) }
             HStack(spacing: 14) {
-                settingIcon("key.fill", color: accentColor)
+                settingIcon("key.fill", color: .orange)
                 SecureField(viewModel.hasClaudeKey == true ? "Replace the Anthropic key" : "Anthropic API key", text: $claudeKey)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -106,7 +99,7 @@ struct SettingsView: View {
                 claudeKey = ""
             }
         } header: {
-            header("2. Claude", "sparkles")
+            Text("Claude")
         } footer: {
             Text("Make a key at platform.claude.com. It is checked, then stored encrypted in your own cloud, not on this phone. Docket's tutor on your phone uses the same key. Each question costs a little, so set a monthly limit there.")
         }
@@ -117,7 +110,7 @@ struct SettingsView: View {
     private var glassesSection: some View {
         Section {
             if glasses.isRegistered {
-                statusRow(glasses.name.map { "Connected to \($0)" } ?? "Connected. Put the glasses on to use them.", ok: true)
+                statusRow(glasses.name.map { "Connected to \($0)" } ?? "Connected. Put them on to use them.", ok: true)
                 if glasses.cameraAllowed != true {
                     workButton("Allow the camera", disabled: false) { await glasses.allowCamera() }
                 }
@@ -133,7 +126,7 @@ struct SettingsView: View {
                 Text(note).font(.footnote).foregroundStyle(.red)
             }
         } header: {
-            header("3. Glasses camera", "eyeglasses")
+            Text("Glasses camera")
         } footer: {
             Text("Needs Developer Mode turned on in the Meta AI app. Talking to Claire works without this step.")
         }
@@ -148,21 +141,25 @@ struct SettingsView: View {
                 guard await UIApplication.shared.open(link) else { throw CloudError(message: "SideStore isn't on this phone.") }
             }
         } header: {
-            header("4. Updates", "arrow.down.app")
+            Text("Updates")
         } footer: {
             Text("Version \(Updates().installed). Tap once and allow it in SideStore. After that, new versions install by themselves while SideStore is running and its VPN (SideStore in WireGuard) is on. Tap again to see how it's going, or to turn it off.")
         }
     }
 
-    private func header(_ title: String, _ icon: String) -> some View {
-        Label(title, systemImage: icon)
-            .textCase(nil)
-            .font(.subheadline.weight(.semibold))
+    private var textsSection: some View {
+        Section {
+            NavigationLink { TextsView() } label: { statusRow(PhoneTexts.shared.isReady ? "Texts work" : "Set up texts", ok: PhoneTexts.shared.isReady) }
+        } header: {
+            Text("Texts")
+        } footer: {
+            Text("Claire sends texts from your own number, in your words or after your yes.")
+        }
     }
 
     private func statusRow(_ text: String, ok: Bool) -> some View {
         HStack(spacing: 14) {
-            settingIcon(ok ? "checkmark.circle.fill" : "xmark.circle.fill", color: ok ? .green : .red)
+            settingIcon(ok ? "checkmark" : "minus", color: ok ? .green : .gray)
             Text(text)
         }
     }
@@ -188,104 +185,29 @@ struct SettingsView: View {
 
     private var modesSection: some View {
         Section {
-            // Active mode display
-            HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(modeManager.activeMode.swiftColor.opacity(0.15))
-                        .frame(width: 36, height: 36)
-                    Image(systemName: modeManager.activeMode.icon)
-                        .font(.system(size: 18))
-                        .foregroundStyle(modeManager.activeMode.swiftColor)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Active: \(modeManager.activeMode.name)")
-                        .font(.headline)
-                    Text(modeManager.activeMode.systemPrompt.prefix(60) + "...")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
-            }
-            .padding(.vertical, 2)
-
-            // Built-in modes with visibility toggles
-            ForEach(VisionMode.builtInModes) { mode in
-                HStack(spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(mode.swiftColor.opacity(0.15))
-                            .frame(width: 30, height: 30)
-                        Image(systemName: mode.icon)
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(mode.swiftColor)
-                    }
-                    Text(mode.name)
-                    Spacer()
-                    Toggle("", isOn: Binding(
-                        get: { modeManager.isBuiltInModeVisible(mode.id) },
-                        set: { _ in modeManager.toggleBuiltInModeVisibility(id: mode.id) }
-                    ))
-                    .labelsHidden()
-                }
-            }
-
-            // Custom modes (swipe to delete)
-            let customModes = modeManager.allModes.filter { !$0.isBuiltIn }
-            if !customModes.isEmpty {
-                ForEach(customModes) { mode in
+            ForEach(modeManager.allModes) { mode in
+                Button { modeManager.setActiveMode(mode) } label: {
                     HStack(spacing: 14) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(mode.swiftColor.opacity(0.15))
-                                .frame(width: 30, height: 30)
-                            Image(systemName: mode.icon)
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(mode.swiftColor)
-                        }
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(mode.name)
-                                .font(.body)
-                            Text("Custom")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+                        settingIcon(mode.icon, color: mode.swiftColor)
+                        Text(mode.name).foregroundStyle(Color.ink)
                         Spacer()
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 10))
-                            .foregroundStyle(mode.swiftColor.opacity(0.6))
+                        if modeManager.activeMode.id == mode.id { Image(systemName: "checkmark").fontWeight(.semibold) }
                     }
                 }
-                .onDelete { indexSet in
-                    for index in indexSet {
-                        let mode = customModes[index]
-                        modeManager.deleteCustomMode(id: mode.id)
-                    }
-                }
+                .accessibilityAddTraits(modeManager.activeMode.id == mode.id ? .isSelected : [])
+                .deleteDisabled(mode.isBuiltIn)
             }
-
-            // Add Custom Mode button
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                showAddCustomMode = true
-            } label: {
+            .onDelete { $0.map { modeManager.allModes[$0].id }.forEach(modeManager.deleteCustomMode) }
+            Button { showAddCustomMode = true } label: {
                 HStack(spacing: 14) {
-                    settingIcon("plus.circle.fill", color: accentColor)
-                    Text("Add Custom Mode")
-                        .foregroundStyle(.primary)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                    settingIcon("plus", color: .coral)
+                    Text("Add your own").foregroundStyle(Color.ink)
                 }
             }
         } header: {
-            Label("Modes", systemImage: "text.bubble")
-                .textCase(nil)
-                .font(.subheadline.weight(.semibold))
+            Text("How she answers")
         } footer: {
-            Text("Modes inject specialized context so Claire responds as a domain expert. Toggle built-in modes to show or hide them from the quick selector.")
+            Text("Pick one. General fits almost everything. Swipe one of yours left to remove it.")
         }
     }
 
@@ -318,21 +240,18 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 14) {
                     settingIcon("waveform", color: .green)
-                    Text("Pause Threshold")
+                    Text("Wait after you stop talking")
                     Spacer()
                     Text("\(viewModel.config.speechPauseThreshold, specifier: "%.1f")s")
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
                 Slider(value: $viewModel.config.speechPauseThreshold, in: 0.5...3.0, step: 0.5)
-                    .tint(accentColor)
             }
         } header: {
-            Label("Voice & Speech", systemImage: "mic.circle")
-                .textCase(nil)
-                .font(.subheadline.weight(.semibold))
+            Text("Talking")
         } footer: {
-            Text("\u{201C}Hey Claude\u{201D} works with the phone locked, as long as the app hasn't been swiped away. It is recognized on the phone and uses extra battery. Glasses are used automatically when they are connected over Bluetooth. Pause Threshold controls how long Claire waits after you stop speaking before sending your message. Lower values feel snappier.")
+            Text("\u{201C}Hey Claude\u{201D} works with the phone locked, as long as you haven't swiped the app away. It uses some extra battery. The glasses' microphone is used whenever they are connected.\n\n\(viewModel.speechManager.echo.words(viewModel.microphoneName))\n\nHer voice takes \(PhoneVoice.pace, specifier: "%.2f") s to make for each second of speech.")
         }
     }
 
@@ -363,7 +282,7 @@ struct SettingsView: View {
                 pickingVoice = true
             } label: {
                 HStack(spacing: 14) {
-                    settingIcon("plus.circle.fill", color: accentColor)
+                    settingIcon("plus", color: .coral)
                     Text("Add a voice file").foregroundStyle(.primary)
                 }
             }
@@ -375,7 +294,7 @@ struct SettingsView: View {
 
             workButton("Play a test", disabled: false) { try await viewModel.testVoice() }
         } header: {
-            header("Claire\u{2019}s voice", "waveform.circle")
+            Text("Claire\u{2019}s voice")
         } footer: {
             Text("The voice is made on this phone: no account, no cost, no connection needed. Voice files are Kokoro voices ending in .pt or .bin. Use only voices you have permission to use. Swipe one of yours left to remove it.")
         }
@@ -385,12 +304,12 @@ struct SettingsView: View {
 
     private func settingIcon(_ name: String, color: Color) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(color.opacity(0.15))
-                .frame(width: 30, height: 30)
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(color.gradient)
+                .frame(width: 32, height: 32)
             Image(systemName: name)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(color)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
         }
     }
 }
@@ -403,11 +322,9 @@ struct AddCustomModeView: View {
 
     @State private var name = ""
     @State private var selectedIcon = "star.fill"
-    @State private var selectedColor = "#E87B35"
+    @State private var selectedColor = "#FF7D55"
     @State private var systemPrompt = ""
-    @State private var quickActionsText = ""
 
-    private let accentColor = Color(red: 232/255, green: 123/255, blue: 53/255)
 
     // Grid of common SF Symbols for the icon picker
     private let iconOptions: [String] = [
@@ -428,7 +345,7 @@ struct AddCustomModeView: View {
 
     // Preset colors for the color picker
     private let colorOptions: [String] = [
-        "#E87B35", "#EF4444", "#F59E0B", "#EAB308",
+        "#FF7D55", "#EF4444", "#F59E0B", "#EAB308",
         "#22C55E", "#06B6D4", "#3B82F6", "#6366F1",
         "#A855F7", "#EC4899", "#F43F5E", "#84CC16"
     ]
@@ -437,7 +354,7 @@ struct AddCustomModeView: View {
         NavigationStack {
             Form {
                 // Name
-                Section("Mode Name") {
+                Section("Name") {
                     TextField("e.g. Chef, Gardener, Tutor", text: $name)
                 }
 
@@ -497,18 +414,9 @@ struct AddCustomModeView: View {
                         .frame(minHeight: 100)
                         .font(.body)
                 } header: {
-                    Text("System Prompt")
+                    Text("How she should answer")
                 } footer: {
-                    Text("Instructions for Claire when this mode is active. Be specific about the expertise and response style you want.")
-                }
-
-                // Quick Actions
-                Section {
-                    TextField("What is this?, Check condition, Read label", text: $quickActionsText)
-                } header: {
-                    Text("Quick Actions (comma-separated)")
-                } footer: {
-                    Text("Suggested voice commands shown when this mode is selected.")
+                    Text("In your own words. It counts while this style is picked.")
                 }
 
                 // Preview
@@ -523,9 +431,9 @@ struct AddCustomModeView: View {
                                 .foregroundStyle(previewColor)
                         }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(name.isEmpty ? "Untitled Mode" : name)
+                            Text(name.isEmpty ? "No name yet" : name)
                                 .font(.headline)
-                            Text(systemPrompt.isEmpty ? "No system prompt" : String(systemPrompt.prefix(50)) + "...")
+                            Text(systemPrompt.isEmpty ? "Nothing written yet" : String(systemPrompt.prefix(50)) + "...")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -533,7 +441,9 @@ struct AddCustomModeView: View {
                     }
                 }
             }
-            .navigationTitle("New Custom Mode")
+            .scrollContentBackground(.hidden)
+            .background(Color.room)
+            .navigationTitle("New style")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -564,17 +474,12 @@ struct AddCustomModeView: View {
     }
 
     private func saveMode() {
-        let actions = quickActionsText
-            .split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-
         modeManager.addCustomMode(
             name: name.trimmingCharacters(in: .whitespaces),
             icon: selectedIcon,
             color: selectedColor,
             prompt: systemPrompt.trimmingCharacters(in: .whitespaces),
-            quickActions: actions
+            quickActions: []
         )
 
         UINotificationFeedbackGenerator().notificationOccurred(.success)

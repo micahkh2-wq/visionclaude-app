@@ -9,8 +9,15 @@ class AudioSessionManager {
     }
 
     /// Configure for voice chat with Bluetooth mic support (Meta Ray-Ban glasses)
-    func configureForVoiceChat() throws {
+    /// `besideMusic`: music goes on, in full quality. The glasses can't do that and be a microphone, so the iPhone listens.
+    func configureForVoiceChat(besideMusic: Bool = false) throws {
         let session = AVAudioSession.sharedInstance()
+        if besideMusic {
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
+            try? session.setPreferredInput(nil)
+            try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+            return try session.setActive(true)
+        }
 
         // .allowBluetooth = HFP (Hands-Free Profile) — enables Bluetooth MIC INPUT
         // .allowBluetoothA2DP = A2DP — high-quality Bluetooth OUTPUT only
@@ -73,7 +80,7 @@ class AudioSessionManager {
             return
         }
 
-        if reason == .newDeviceAvailable, AVAudioSession.sharedInstance().category == .playAndRecord {
+        if reason == .newDeviceAvailable, AVAudioSession.sharedInstance().category == .playAndRecord, AVAudioSession.sharedInstance().mode == .voiceChat {
             routeToBluetoothMicIfAvailable()
         }
     }

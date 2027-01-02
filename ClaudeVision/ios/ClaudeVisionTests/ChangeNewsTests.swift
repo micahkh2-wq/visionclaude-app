@@ -53,6 +53,8 @@ final class ChangeNewsTests: XCTestCase {
         FakeCloud.answer("glasses", answer([], waiting: 1), answer(["a"]))
         let cloud = FakeCloud.make(), folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let session = SessionViewModel(cloud: cloud, outbox: PictureOutbox(cloud: cloud, folder: folder), glasses: Glasses(), speech: SpeechManager(), news: news())
+        session.config.voice = Voice.iPhone.id // quick to start
+        session.config.muted = false
         var wait = await session.tellNews()
         XCTAssertEqual(wait, 60)
         XCTAssertTrue(session.transcript.isEmpty)
@@ -64,11 +66,19 @@ final class ChangeNewsTests: XCTestCase {
         _ = await session.tellNews()
         XCTAssertEqual(session.transcript.map(\.text), ["News a."])
         XCTAssertEqual(shown, ["a"])
+        // What he says next is an answer to it.
+        for _ in 0..<500 where session.state == .speaking { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertNotEqual(session.state, .speaking)
+        FakeCloud.answer("glasses", .json(200, ["reply": "Okay."]))
+        await session.handle("yes")
+        let history = FakeCloud.calls.last?.body["history"] as? [[String: Any]]
+        XCTAssertEqual(history?.last?["text"] as? String, "News a.")
         session.speechManager.stop()
         session.state = .idle
+        FakeCloud.answer("glasses", answer(["a"]))
         wait = await session.tellNews()
         XCTAssertEqual(wait, 600)
-        XCTAssertEqual(session.transcript.count, 1)
+        XCTAssertEqual(session.transcript.count, 3)
     }
 
     func testKnowsWhenAChangeWasSent() async throws {

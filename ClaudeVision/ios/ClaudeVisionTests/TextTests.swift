@@ -73,7 +73,7 @@ final class TextTests: XCTestCase {
         let cloud = FakeCloud.make(), folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         var texts: PhoneTexts!
         texts = self.texts { if texts.take()?.message == "Late" { texts.sent() } }
-        let session = SessionViewModel(cloud: cloud, outbox: PictureOutbox(cloud: cloud, folder: folder), glasses: Glasses(), speech: SpeechManager(), texts: texts)
+        let session = SessionViewModel(cloud: cloud, outbox: PictureOutbox(cloud: cloud, folder: folder), glasses: Glasses(), speech: SpeechManager(), texts: texts, hands: Hands())
         FakeCloud.answer("glasses", .json(200, ["reply": "On its way to Mom.", "phone": [["do": "text", "to": "Mom", "text": "Late"]]]),
                          .json(200, ["reply": "On its way.", "phone": [["do": "text", "to": "Sam", "text": "Late"]]]))
         await session.handle("Text Mom late")

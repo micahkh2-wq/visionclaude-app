@@ -6,7 +6,7 @@ final class MemoryKeys: KeyStore { var key: String?; init(_ key: String? = "k") 
 /// Stands in for Supabase: records what the app sent and answers from a list.
 final class FakeCloud: URLProtocol {
     struct Call { let function: String; let key: String?; let body: [String: Any] }
-    enum Answer { case json(Int, [String: Any]), offline }
+    enum Answer { case json(Int, [String: Any]), offline, lines([[String: Any]], breaks: Bool = false) }
 
     private static let lock = NSLock()
     private static var _calls: [Call] = []
@@ -45,6 +45,19 @@ final class FakeCloud: URLProtocol {
         }
         switch answer {
         case .offline: client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+        case .lines(let lines, let breaks): // like the cloud: spaces first, then one JSON object at a time
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data((String(repeating: " ", count: 1024) + "\n").utf8))
+            DispatchQueue.global().async { [self] in
+                for line in lines {
+                    Thread.sleep(forTimeInterval: 0.1)
+                    let data = try! JSONSerialization.data(withJSONObject: line) + Data("\n".utf8), half = data.count / 2
+                    client?.urlProtocol(self, didLoad: data.prefix(half)) // the network cuts where it likes
+                    client?.urlProtocol(self, didLoad: data.suffix(from: half))
+                }
+                if breaks { Thread.sleep(forTimeInterval: 0.3) }
+                if breaks { client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) } else { client?.urlProtocolDidFinishLoading(self) }
+            }
         case .json(let status, let out):
             client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: out))

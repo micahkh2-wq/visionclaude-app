@@ -5,6 +5,7 @@ struct TextsView: View {
     @AppStorage("ownNumber") private var number = ""
     @State private var isWorking = false
     @State private var result: String?
+    @State private var byHand = false
 
     private let steps = [
         "Open Shortcuts, go to Automation, tap + and choose Notification. App: Sidekick. Title is: Do it. Choose Run Immediately and Allow Running When Locked.",
@@ -17,14 +18,18 @@ struct TextsView: View {
     var body: some View {
         List {
             Section {
-                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                    Label { Text(step) } icon: { Text("\(index + 1)").fontWeight(.semibold) }
-                }
-                Button("Open Shortcuts") { UIApplication.shared.open(URL(string: "shortcuts://")!) }
+                Button { UIApplication.shared.open(URL(string: "shortcuts://")!) } label: { Label("Open Shortcuts", systemImage: "square.on.square") }
             } header: {
-                Text("Once, about three minutes")
+                Text("Once")
             } footer: {
-                Text("The names in your iOS version can differ a little.")
+                Text("Open the file \u{201C}Do it\u{201D} from your chat with Claude and tap Add Shortcut. Then open it in Shortcuts and turn its automation on, if it is off.")
+            }
+            Section {
+                DisclosureGroup("Make it by hand", isExpanded: $byHand) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                        Label { Text(step) } icon: { Text("\(index + 1)").fontWeight(.semibold) }
+                    }
+                }
             }
             Section {
                 TextField("Your own number", text: $number).keyboardType(.phonePad)
@@ -52,6 +57,10 @@ struct TextsView: View {
                 Text(result ?? "If iOS asks whether the shortcut may send messages, choose Always Allow. It can ask again for someone new.")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.room)
+        .fontDesign(.rounded)
+        .headerProminence(.increased)
         .navigationTitle("Texts")
     }
 }

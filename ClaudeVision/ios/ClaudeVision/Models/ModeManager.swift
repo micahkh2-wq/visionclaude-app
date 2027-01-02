@@ -5,25 +5,12 @@ import Combine
 class ModeManager: ObservableObject {
     @Published var activeMode: VisionMode = VisionMode.general
     @Published var allModes: [VisionMode] = []
-    @Published var hiddenBuiltInModeIds: Set<String> = []
 
     private static let customModesKey = "VisionClaude_CustomModes"
-    private static let hiddenModesKey = "VisionClaude_HiddenBuiltInModes"
     private static let activeModeKey = "VisionClaude_ActiveModeId"
 
     init() {
         loadModes()
-    }
-
-    // MARK: - Visible Modes (for the selector bar)
-
-    var visibleModes: [VisionMode] {
-        allModes.filter { mode in
-            if mode.isBuiltIn && hiddenBuiltInModeIds.contains(mode.id) {
-                return false
-            }
-            return true
-        }
     }
 
     // MARK: - Custom Mode Management
@@ -56,19 +43,6 @@ class ModeManager: ObservableObject {
         saveActiveMode()
     }
 
-    func toggleBuiltInModeVisibility(id: String) {
-        if hiddenBuiltInModeIds.contains(id) {
-            hiddenBuiltInModeIds.remove(id)
-        } else {
-            hiddenBuiltInModeIds.insert(id)
-        }
-        saveHiddenModes()
-    }
-
-    func isBuiltInModeVisible(_ id: String) -> Bool {
-        !hiddenBuiltInModeIds.contains(id)
-    }
-
     // MARK: - Persistence
 
     private func loadModes() {
@@ -82,11 +56,6 @@ class ModeManager: ObservableObject {
         }
 
         allModes = modes
-
-        // Load hidden built-in mode IDs
-        if let hiddenIds = UserDefaults.standard.stringArray(forKey: Self.hiddenModesKey) {
-            hiddenBuiltInModeIds = Set(hiddenIds)
-        }
 
         // Load active mode
         if let activeModeId = UserDefaults.standard.string(forKey: Self.activeModeKey),
@@ -102,10 +71,6 @@ class ModeManager: ObservableObject {
         if let data = try? JSONEncoder().encode(customModes) {
             UserDefaults.standard.set(data, forKey: Self.customModesKey)
         }
-    }
-
-    private func saveHiddenModes() {
-        UserDefaults.standard.set(Array(hiddenBuiltInModeIds), forKey: Self.hiddenModesKey)
     }
 
     private func saveActiveMode() {

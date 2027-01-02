@@ -5,6 +5,6 @@ struct TranscriptMessage: Identifiable {
 
     let id = UUID()
     let role: Role
-    let text: String
+    var text: String
     let timestamp = Date()
 }

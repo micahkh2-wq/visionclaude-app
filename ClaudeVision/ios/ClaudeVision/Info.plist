@@ -31,7 +31,17 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>With Always, questions like “How do I get home?” also work through your glasses while the phone is locked. Sidekick looks only when you ask one.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Sidekick looks up the number of the person you want to text. Your contacts stay on this phone.</string>
+	<string>Claire looks up the people you name, to text, call or tell you about them. Only what you ask about leaves this phone.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Claire adds reminders when you ask, also for when you get somewhere, reads them to you and ticks them off.</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Claire plays, pauses and skips your music when you ask.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>When you ask about your last screenshot or photo, Claire looks at that one.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Claire saves pictures from your glasses to Photos when you ask.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Claire tells you your steps when you ask.</string>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Sidekick rings when a timer you asked for ends.</string>
 	<key>CFBundleURLTypes</key>

@@ -36,35 +36,31 @@ final class ScreenTests: XCTestCase {
         }
     }
 
-    func testMainScreen() async throws {
-        let model = model(paired: true)
-        await model.handle("What's due tomorrow?")
-        model.state = .waiting
-        try await draw(ContentView(viewModel: model, autoStart: false), as: "main")
-        model.speechManager.stop()
-    }
-
-    /// The first screen, with a page and without one. The page runs, asks the app for the jobs and gets an answer.
+    /// The whole app, with a page and without one. The page runs, asks for the jobs, and hears what the app is doing.
     func testClaireScreen() async throws {
         let html = """
         <!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
-        <meta name="viewport" content="width=device-width"></head><body style="background:#141b18;color:#e6eadf;font:24px sans-serif"><p>Her page</p><script>
-        webkit.messageHandlers.claire.postMessage({action: 'list'}).then((r) => {
-          document.querySelector('p').textContent = 'Version ' + r.version;
-          return webkit.messageHandlers.claire.postMessage({action: 'cancel', id: 'got ' + r.version});
-        });
+        <meta name="viewport" content="width=device-width"></head><body style="background:#0d090b;color:#fff4ec;font:24px sans-serif"><p>Her page</p><script>
+        const ask = (b) => webkit.messageHandlers.claire.postMessage(b);
+        window.phone = (p) => { if (p.state === 'Thinking') ask({action: 'cancel', id: 'heard ' + p.talk.length}); };
+        ask({action: 'list'}).then(async (r) => ask({action: 'cancel', id: 'got ' + r.version + ' ' + (await ask({action: 'phone'})).talk.length}));
         </script></body></html>
         """
         for (name, html) in [("claire", html), ("claire-none", "")] {
             let model = model(paired: true)
+            await model.handle("What's due tomorrow?")
             model.state = .waiting
             FakeCloud.answer("claire", .json(200, html.isEmpty ? ["version": 0] : ["version": 1, "html": html]))
             let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "claire.json")
             let page = ClairePage(cloud: FakeCloud.make(keys: MemoryKeys("k")), file: file)
-            let answered = { FakeCloud.calls.contains { $0.body["id"] as? String == "got 1" } }
-            try await draw(ClaireView(viewModel: model, talk: {}, settings: {}, page: page), as: name, ready: { html.isEmpty || answered() })
+            let got = { (id: String) in FakeCloud.calls.contains { $0.body["id"] as? String == id } }
+            try await draw(ContentView(viewModel: model, autoStart: false, page: page), as: name, ready: {
+                if got("got 1 2") { model.state = .thinking }
+                return html.isEmpty || got("heard 2")
+            })
             XCTAssertEqual(page.saved, html.isEmpty ? nil : html)
-            XCTAssertEqual(answered(), !html.isEmpty)
+            XCTAssertEqual(got("heard 2"), !html.isEmpty)
+            model.speechManager.stop()
         }
     }
 

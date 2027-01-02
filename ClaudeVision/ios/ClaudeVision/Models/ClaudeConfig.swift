@@ -6,10 +6,13 @@ struct ClaudeConfig: Codable {
     /// Set from the Apple Watch: replies are shown but not said aloud.
     var muted: Bool?
     var voice = Voice.included[0].id
+    /// "Talk slower", "a bit louder": 1 is how the voice was made.
+    var speed = 1.0
+    var volume = 1.0
 
     init() {}
 
-    private enum CodingKeys: String, CodingKey { case speechPauseThreshold = "pause", handsFree, muted, voice }
+    private enum CodingKeys: String, CodingKey { case speechPauseThreshold = "pause", handsFree, muted, voice, speed, volume }
     private enum OldKeys: String, CodingKey { case speechPauseThreshold }
 
     // Settings saved by an older version may lack some of these. Keep the rest.
@@ -23,6 +26,8 @@ struct ClaudeConfig: Codable {
         }
         handsFree = try saved.decodeIfPresent(Bool.self, forKey: .handsFree) ?? handsFree
         voice = try saved.decodeIfPresent(String.self, forKey: .voice) ?? voice
+        speed = try saved.decodeIfPresent(Double.self, forKey: .speed) ?? speed
+        volume = try saved.decodeIfPresent(Double.self, forKey: .volume) ?? volume
         muted = try saved.decodeIfPresent(Bool.self, forKey: .muted)
     }
 
